@@ -1,4 +1,4 @@
--- Terminal Cards rules, free of game objects so they can be tested: the deck, draws, upgrades, armed
+-- Wildcards rules, free of game objects so they can be tested: the deck, draws, upgrades, armed
 -- cards, the terminal audit, the published state, and the Hot Balance commands each card becomes.
 local cards = {}
 

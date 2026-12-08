@@ -1,4 +1,4 @@
-"""Terminal Cards and the real Hot Balance (tests/vendor) running together against a fake match."""
+"""Wildcards and the real Hot Balance (tests/vendor) running together against a fake match."""
 
 import json
 import os

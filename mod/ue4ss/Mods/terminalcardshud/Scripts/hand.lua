@@ -1,4 +1,4 @@
--- Terminal Cards HUD: what to show, free of game objects so it can be tested. main.lua draws it.
+-- Wildcards HUD: what to show, free of game objects so it can be tested. main.lua draws it.
 --
 -- The server sends "TC1 " .. JSON { cards = the player's hand (cards.lua's cards.state entries),
 -- drawn = { { id, source, terminal } } for the cards just dealt } whenever the hand changes.
@@ -15,7 +15,7 @@ local ROMAN = { "I", "II", "III" }
 
 function hand.new() return { cards = {}, reveals = {}, ends = {} } end
 
--- Takes a ClientMessage text; returns whether it was a Terminal Cards message.
+-- Takes a ClientMessage text; returns whether it was a Wildcards message.
 function hand.receive(view, text, now, decode)
     if text:sub(1, #hand.PREFIX) ~= hand.PREFIX then return false end
     local message = decode(text:sub(#hand.PREFIX + 1))

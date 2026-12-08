@@ -52,7 +52,7 @@ Watch the log for `Hot Balance unknown …` or `gave up on …`. Each one is a c
 
 ## Pass D: the deck's new cards
 
-Run each with only that card enabled. Every card's Hot Balance command already worked from the panel on 2026-12-07; this pass checks Terminal Cards sends them.
+Run each with only that card enabled. Every card's Hot Balance command already worked from the panel on 2026-12-07; this pass checks Wildcards sends them.
 
 | # | Card | Do | Expect |
 |---|---|---|---|
@@ -118,7 +118,7 @@ Play from a game copy with the Briefcase client and the HUD (on this PC: `C:\Use
 | S9 | Does a same-map replay get a new game state address? | A11 | Both mods miss the map change; cards and Hot Balance effects carry into the next match |
 | S10 | Is `HealthComponent.bIsDead` true while a spy is downed? | Duos or Trios only | Payouts to a downed spy can be lost on a respawn |
 | S11 | Not built: rewriting `EquippedDeck.EquippedPowerups` to show cards in the native power-up HUD | — | Needs a test of loot side effects first (see DESIGN.md) |
-| S12 | Does Hot Balance's hop replay (`ExternalServerCompleteInteraction`) give the completing spy `VaultComputer` XP? | A12 | If a human placed for a replay draws a card, replays pay; Hot Balance would need to tell Terminal Cards which completions are replays |
+| S12 | Does Hot Balance's hop replay (`ExternalServerCompleteInteraction`) give the completing spy `VaultComputer` XP? | A12 | If a human placed for a replay draws a card, replays pay; Hot Balance would need to tell Wildcards which completions are replays |
 | S13 | Does `ObjectiveCarrier` on the match game state name the carrier's spy, and clear when it's dropped or delivered? **Seen 2026-12-08: it names the carrier (E1).** Clearing on a drop or delivery is still unseen | E1 | Getaway never arms. Find another carrier signal |
 | S14 | Is the `DIXPEvent` for a kill named `Kill`, and does it rise within 3 s of the victim going down? **Open, 2026-12-08:** E4 named the right killer once, but that bot also killed a non-carrier 2.6 s later, which alone explains its Kill XP. A second carrier death (a bot's one-shot) found no Kill XP rise at all | E3 | Every bounty goes unclaimed. Fix the name or widen `BOUNTY_WINDOW` |
 | S15 | Do the game textures and the Otterco font load by path (`LoadAsset`, never `StaticFindObject`) and take their brush and font settings? | F1, F2 | The card draws in flat colours and the default font. Fix the path or the step the log names |

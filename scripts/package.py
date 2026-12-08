@@ -1,5 +1,5 @@
-"""Build the Briefcase server package (dist/TerminalCards-windows-x64-<version>.zip, dist/catalog.json) and
-the HUD client mod (dist/TerminalCardsHUD-windows-x64-<version>.zip).
+"""Build the Briefcase server package (dist/Wildcards-windows-x64-<version>.zip, dist/catalog.json) and
+the HUD client mod (dist/WildcardsHUD-windows-x64-<version>.zip).
 
     python scripts/package.py 0.1.0 --repo owner/name
     python scripts/package.py 0.1.0 --repo owner/name --install "%LOCALAPPDATA%/Briefcase/ServerApp/servers/<id>"
@@ -25,7 +25,7 @@ def build(version: str, repo: str, out: Path) -> Path:
     if not (mod / "dlls/main.dll").is_file():
         raise SystemExit("build dlls/main.dll first (see README, Develop)")
     out.mkdir(exist_ok=True)
-    archive = out / f"TerminalCards-windows-x64-{version}.zip"
+    archive = out / f"Wildcards-windows-x64-{version}.zip"
     files = {f"Scripts/{path.name}": path for path in mod.glob("Scripts/*.lua")}
     files |= {"dlls/main.dll": mod / "dlls/main.dll"} | {name: ROOT / name for name in ("README.md", "DECK.md", "DESIGN.md", "LICENSE")}
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as package:
@@ -39,7 +39,7 @@ def build(version: str, repo: str, out: Path) -> Path:
         "schemaVersion": 3,
         "mods": [{
             "id": MOD_ID,
-            "name": "Terminal Cards",
+            "name": "Wildcards",
             "description": "Every vault terminal a spy completes deals them a power-up card for the rest of the match. Needs Hot Balance.",
             "version": version,
             "author": repo.split("/")[0],
@@ -57,7 +57,7 @@ def build(version: str, repo: str, out: Path) -> Path:
 
 def build_hud(version: str, out: Path) -> Path:
     out.mkdir(exist_ok=True)
-    archive = out / f"TerminalCardsHUD-windows-x64-{version}.zip"
+    archive = out / f"WildcardsHUD-windows-x64-{version}.zip"
     files = {f"Scripts/{path.name}": path for path in (ROOT / f"mod/ue4ss/Mods/{HUD_ID}").glob("Scripts/*.lua")}
     files["Scripts/json.lua"] = ROOT / f"mod/ue4ss/Mods/{MOD_ID}/Scripts/json.lua"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as package:
