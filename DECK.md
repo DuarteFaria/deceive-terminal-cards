@@ -24,7 +24,7 @@ Live status (2026-12-07, each card's Hot Balance command run from the panel or C
 |---|---|---|---|---|
 | Intel Dump | +5 Intel | +5 | +5 | ✅ |
 | Vitality | max health ×1.10 | ×1.20 | ×1.30 | ✅ |
-| Extended Mag | magazine ×1.2 | ×1.35 | ×1.5 | ✅ |
+| Extended Mag | magazine ×1.2 | ×1.35 | ×1.5 | ✅ with the HUD (F10, 2026-12-08); without it, only the one free reload |
 | Second Wind | heal 20, +1 health consumable | 30, +1 | 40, +1 | ✅ each consumable raises the max, so it stacks with no cap, by choice |
 
 ### Staff (27%)
@@ -83,4 +83,4 @@ Two cards come from the package instead of a terminal. Seen live 2026-12-08: Get
 - **Dropped:** Spare Active. An agent's expertise runs on a cooldown, so a charge does nothing.
 - **Benched:** Hollow Points and Glass Cannon are in the guard tier with weight 0 (they move kill breakpoints and pull the hacker toward fights).
 - **Not possible yet:** a real extra life in Solo, and speed. Both need new Hot Balance features.
-- Hosts change tier odds with `tiers` and move or disable cards with `pool` in `config.json` (README).
+- Hosts change tier odds with `tiers` and move or disable cards with `pool` in `config.json` (README). `python scripts/deck.py <config.json>` prints the deck a config makes.

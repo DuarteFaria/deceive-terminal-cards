@@ -2,6 +2,8 @@
 
 A Deceive Inc. dedicated server mod: every vault terminal a spy completes deals them a random **card**, a power-up for the rest of the match. Cards come in five tiers, from common Civilian cards to ultra-rare VIP ones. Drawing a card you already hold upgrades it, up to level III. Made for Solo (8 spies, with bots filling the empty slots).
 
+![An Elite card, Getaway, dealt after picking up the package, with the working cards in a strip at the right edge](docs/images/dealt-card.jpg)
+
 [DECK.md](DECK.md) has the cards, their tiers and numbers; [DESIGN.md](DESIGN.md) has the reasoning behind them.
 
 ## Install
@@ -11,9 +13,19 @@ A Deceive Inc. dedicated server mod: every vault terminal a spy completes deals 
 - **Briefcase:** add this mod's `catalog.json` release URL as a marketplace source, stop the server, then install **Terminal Cards** from **Mods → Available Mods**. The catalog uses schema 3, like Hot Balance's, so Briefcase must be recent enough to install Hot Balance from its catalog.
 - **By hand:** extract the release zip next to the server's `ue4ss` folder, then add `terminalcards : 1` to `ue4ss/Mods/mods.txt`, after `dihotbalance : 1`.
 
+## The HUD (optional, for players)
+
+<img src="docs/images/extended-mag.jpg" alt="A Civilian card, Extended Mag level I, dealt from the second terminal" width="240" align="right">
+
+Players who install the **Terminal Cards HUD** client mod see each card as it's dealt, like a calling card, styled by its tier with the game's own colours, patterns and font. Their working cards stay in a strip at the right edge, with boost timers, and **H** shows every card they've drawn this match. Players without it play the same game and see nothing new, but a magazine card gives them only one free reload: their game reloads to its own magazine size, and the HUD is what sets it.
+
+It needs the [Briefcase](https://github.com/enopm/BriefcaseNative) client, which starts the game without Easy Anti-Cheat, so it only works on community servers that run with anti-cheat off. Extract `TerminalCardsHUD-windows-x64-<version>.zip` into the client's `DeceiveInc/Binaries/Win64` folder; its `enabled.txt` turns it on. A different key goes in the HUD's `Data/config.json`: `{"key": "J"}` (a UE4SS key name).
+
+Don't install Briefcase into the Steam copy of the game you play on official servers: its `version.dll` loads on every launch, Easy Anti-Cheat ones included. Use a separate copy of the game for community servers.
+
 ## Configure
 
-Put any of these in the mod's `Data/config.json` (Briefcase keeps that file across updates). Missing keys use the defaults.
+The default deck is `cards.DEFAULTS` in `Scripts/cards.lua`. A server changes it with the mod's `Data/config.json`, which holds only what differs: Briefcase keeps that file across updates, and missing keys use the defaults. The deck in play is the two together, built in memory when the config loads; `Data/cards.json` is the current match, not the deck.
 
 ```json
 {
@@ -36,17 +48,26 @@ Put any of these in the mod's `Data/config.json` (Briefcase keeps that file acro
 | `stat_level_cap` | `3` | Stat card levels a player can hold; past it they draw no more stat cards |
 | `upgrade_weight` | `0.6` | Draw weight of a card the player already holds, relative to a new one |
 | `bounty_tier` | `"guard"` | Whoever takes out the package carrier draws from this tier or rarer. `""` turns bounties off. **Experimental:** kill attribution missed the killer live (LIVE-TEST.md S14), so most bounties go unclaimed for now |
-| `xp_popup_event` | `""` | Spike: a `DIXPEvent` name (e.g. `LimitedEvent1`) sent to the player's screen on each card. `""` is off |
+| `xp_popup_event` | `""` | Spike: a `DIXPEvent` name sent to the player's screen on each card, as an XP popup: `Powerup_Civilian` shows "Field Upgrades +level". The cue for players without the HUD. `""` is off |
 | `tiers.<tier>` | `civilian` 45, `staff` 27, `guard` 16, `elite` 9, `vip` 3 | Relative odds of each tier |
 | `pool.<card>` | see DECK.md | `false` removes a card. An object replaces that card's fields: `name`, `tier`, `weight` within the tier (0 = never drawn; the damage cards start at 0), and what it does: `stats`, `boost` with `seconds`, `heal`, `hurt`, `give`, `run`, `shuffle`, `armed`, `target`. A value is one number, or one per level; `cards.lua` documents each |
 
-Damage values (`damage_dealt`, `damage_taken`) can only go up, so every level must be ≥ 1. `give` amounts must be whole numbers. A bad config stops the mod at load, with the reason in `UE4SS.log`.
+Damage values (`damage_dealt`, `damage_taken`) can only go up, so every level must be ≥ 1. `give` amounts must be whole numbers. Unknown keys are refused, so a typo isn't silently ignored, and at least one tier needs a weight above 0.
+
+### Changing the cards
+
+1. Edit `Data/config.json` on the server.
+2. Check it from a checkout of this repo: `python scripts/deck.py <path to config.json>` (needs `pip install lupa`). It loads the file exactly as the server does and prints the deck it makes: each tier's odds, each card's chance per draw for an empty hand, and what it does at each level. A config the server would refuse prints the reason instead. Without a path, it prints the default deck.
+3. Play on. The server reads `config.json` again at each map change, when nobody holds a card, so the next match uses it with no restart, and the log says `config.json reloaded`. A config that fails to load at a map change is logged and the last good one stays; at server start it stops the mod. Either way the reason is in `UE4SS.log`.
+
+A new card is a `pool` entry with an unused id, a `name`, a `tier` and at least one of the effects above, for example `"big_heal": { "name": "Big Heal", "tier": "staff", "heal": [30, 45, 60] }`. The server writes each card's text from its effects, so the HUD shows a new card with no change. A new kind of effect needs code in `cards.lua`, and often a Hot Balance command.
 
 ## What it writes
 
 - `Data/cards.json` holds the current match: each player's cards, levels, effects and history. It's meant for the Hot Balance panel, a Discord bot, or a future client mod. Don't publish other players' cards during a match: that tells opponents whom to hunt.
 - `Data/events.jsonl` gets one line per card dealt (from a terminal, the package or a bounty), armed card fired, unclaimed bounty, hand ended, terminal the match count never backed, or payout and its outcome, with a match id and sequence number. It's emptied when the server starts.
 - `UE4SS.log` has lines starting `[TerminalCards]`.
+- Each human's game gets their own hand through the stock `ClientMessage` call, as a `TC1 ` line of JSON, when it changes. The HUD reads it; a game without the HUD only prints it to its hidden console.
 - Card effects show in the Hot Balance panel as `tc-…`. Ending one there doesn't stick: cards last the match.
 
 ## Develop
@@ -54,7 +75,10 @@ Damage values (`damage_dealt`, `damage_taken`) can only go up, so every level mu
 ```powershell
 pip install lupa
 python -m unittest discover -s tests          # rules, Hot Balance coexistence, packaging
+python scripts/deck.py [config.json]          # check a config and print its deck
 python scripts/package.py 0.1.0 --repo <owner>/<name>
+python scripts/package.py 0.0.0-dev --repo <owner>/<name> --install "<server folder>"   # into a stopped server
+python scripts/package.py 0.0.0-dev --repo <owner>/<name> --install-hud "<game>/DeceiveInc/Binaries/Win64"
 ```
 
 - The coexistence tests run the real Hot Balance scripts (`tests/vendor/dihotbalance`, see `SOURCE.txt` there) and Terminal Cards together against a fake match (`tests/fake_ue4ss.lua`).

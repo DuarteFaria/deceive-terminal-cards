@@ -48,7 +48,10 @@ class CardsTest(unittest.TestCase):
                               ({"tiers": {"mythic": 1}}, "unknown tier"),
                               ({"bounty_tier": "boss"}, "bounty_tier must be"),
                               ({"pool": {"vitality": {"carrier": True}}}, "carrier card must be armed"),
-                              ({"bots_get_cards": "yes"}, "must be a boolean")):
+                              ({"bots_get_cards": "yes"}, "must be a boolean"),
+                              ({"tier": {"vip": 0}}, "unknown setting tier"),
+                              ({"tiers": {"civilian": 0, "staff": 0, "guard": 0, "elite": 0, "vip": 0}}, "at least one"),
+                              ({"pool": {"vitality": {"stat": {"max_health": 2}}}}, "unknown field stat")):
             with self.subTest(message=message), self.assertRaisesRegex(Exception, message):
                 self.configure(**user)
 
@@ -200,11 +203,16 @@ class CardsTest(unittest.TestCase):
         self.assertEqual(payout("body_double", fire=True, partner="hans-1"), [("swap_places", {"with": "hans-1"}, True)])
         self.assertEqual(payout("last_stand", fire=True), [("action", {"action": "heal"}, True)])
 
-        texts = {card.id: card.text for card in self.cards.state(self.config, self.lua.table_from({"order": [
-            self.player(body_double=2, adrenaline=1, power_surge=3)]}, recursive=True), None).players[1].cards.values()}
-        self.assertEqual(texts, {"adrenaline": "cooldowns x0.25, magazine x1.5 for 20 s",
-                                 "body_double": "below 30% health: swap places with a random spy (2 charges)",
-                                 "power_surge": "every other spy: 40 damage"})
+        held = {card.id: card for card in self.cards.state(self.config, self.lua.table_from({"order": [
+            self.player(body_double=2, adrenaline=1, power_surge=3, second_wind=1, sabotage=1)]}, recursive=True), None).players[1].cards.values()}
+        self.assertEqual({id: card.text for id, card in held.items()},
+                         {"adrenaline": "cooldowns x0.25, magazine x1.5 for 20 s",
+                          "body_double": "below 30% health: swap places with a random spy (2 charges)",
+                          "power_surge": "every other spy: 40 damage",
+                          "sabotage": "every other spy: cooldowns x1.5 for 45 s",
+                          "second_wind": "+20 health, +1 medkit"})
+        self.assertEqual(dict(held["adrenaline"].boost), {"cooldown": 0.25, "magazine": 1.5})
+        self.assertIsNone(held["sabotage"].boost)  # it boosts the others, not the holder
 
 
 if __name__ == "__main__":

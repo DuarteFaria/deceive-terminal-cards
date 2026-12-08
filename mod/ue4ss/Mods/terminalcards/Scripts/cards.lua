@@ -53,6 +53,9 @@ local SETTINGS = { bots_get_cards = "boolean", stat_level_cap = "number", upgrad
 local KINDS = { "stats", "boost", "heal", "hurt", "run", "give", "shuffle", "armed" }
 local RUN = { reset_cooldowns = "gadgets ready", refill = "full clip" }
 local ARMED = { swap = "swap places with a random spy", heal = "full heal" }
+local GIVES = { Intel = "intel", Charge_HealthConsumable = "medkit", Keycard_Orange = "orange keycard" }
+local FIELDS = { name = true, tier = true, weight = true, seconds = true, target = true, carrier = true }
+for _, kind in ipairs(KINDS) do FIELDS[kind] = true end
 
 local function sorted_keys(map)
     local keys = {}
@@ -77,7 +80,10 @@ end
 -- A card from config.json, checked, with every value as one number per level.
 local function check(id, card)
     local out = {}
-    for key, value in pairs(card) do out[key] = value end
+    for key, value in pairs(card) do
+        if not FIELDS[key] then error("card " .. id .. ": unknown field " .. key, 0) end
+        out[key] = value
+    end
     if type(card.name) ~= "string" then error("card " .. id .. " needs a name", 0) end
     if not cards.DEFAULTS.tiers[card.tier] then error("card " .. id .. ": tier must be one of " .. table.concat(cards.TIERS, ", "), 0) end
     local does = false
@@ -119,6 +125,9 @@ end
 -- Data/config.json over the defaults. A pool entry replaces that card's fields; `false` removes it.
 function cards.configure(user)
     local config = { pool = {}, tiers = {} }
+    for key in pairs(user) do
+        if not (SETTINGS[key] or key == "tiers" or key == "pool") then error("unknown setting " .. key, 0) end
+    end
     for key, kind in pairs(SETTINGS) do
         if user[key] == nil then config[key] = cards.DEFAULTS[key]
         elseif type(user[key]) == kind and (kind ~= "number" or finite(user[key]) and user[key] >= 0) then config[key] = user[key]
@@ -129,7 +138,12 @@ function cards.configure(user)
         if not cards.DEFAULTS.tiers[tier] then error("unknown tier " .. tostring(tier), 0) end
         if not (finite(weight) and weight >= 0) then error("tiers." .. tier .. " must be a number, 0 or more", 0) end
     end
-    for tier, weight in pairs(cards.DEFAULTS.tiers) do config.tiers[tier] = (user.tiers or {})[tier] or weight end
+    local total = 0
+    for tier, weight in pairs(cards.DEFAULTS.tiers) do
+        config.tiers[tier] = (user.tiers or {})[tier] or weight
+        total = total + config.tiers[tier]
+    end
+    if total == 0 then error("tiers: at least one needs a weight above 0", 0) end
     for id, card in pairs(cards.DEFAULTS.pool) do config.pool[id] = card end
     for id, card in pairs(user.pool or {}) do
         if card == false then
@@ -147,7 +161,7 @@ function cards.configure(user)
 end
 
 -- Levels for most cards, charges for armed ones, and a VIP card comes once.
-local function max_level(card) return card.armed and 2 or card.tier == "vip" and 1 or cards.MAX_LEVEL end
+function cards.max_level(card) return card.armed and 2 or card.tier == "vip" and 1 or cards.MAX_LEVEL end
 
 local function stat_levels(config, player)
     local total = 0
@@ -167,7 +181,7 @@ function cards.draw(config, player, random, lowest)
     for _, id in ipairs(config.order) do
         local card, level = config.pool[id], player.cards[id] or 0
         local weight = (card.weight or 1) * (level > 0 and config.upgrade_weight or 1)
-        local top = level >= max_level(card) and (card.stats or card.armed or card.tier == "vip")
+        local top = level >= cards.max_level(card) and (card.stats or card.armed or card.tier == "vip")
         if weight > 0 and not top and not (card.stats and not room) then
             local tier = tiers[card.tier] or { total = 0 }
             tiers[card.tier] = tier
@@ -196,7 +210,7 @@ function cards.draw(config, player, random, lowest)
             for _, option in ipairs(tier) do
                 roll = roll - option.weight
                 if roll < 0 or option == tier[#tier] then
-                    local level = math.min((player.cards[option.id] or 0) + 1, max_level(config.pool[option.id]))
+                    local level = math.min((player.cards[option.id] or 0) + 1, cards.max_level(config.pool[option.id]))
                     player.cards[option.id] = level
                     return option.id, level
                 end
@@ -385,7 +399,8 @@ function cards.payout(config, grant, holding, others)
     return list
 end
 
-local function describe(card, level)
+-- What a card does at a level, as the HUD and scripts/deck.py show it.
+function cards.describe(card, level)
     local parts = {}
     for _, group in ipairs({ "stats", "boost" }) do
         for _, stat in ipairs(sorted_keys(card[group] or {})) do
@@ -403,25 +418,33 @@ local function describe(card, level)
     for _, resource in ipairs(sorted_keys(card.give or {})) do
         local amount = card.give[resource][level]
         parts[#parts + 1] = resource == "keycard" and string.format("keycard %d tier%s up", amount, amount > 1 and "s" or "")
-            or string.format("+%g %s", amount, resource)
+            or string.format("+%g %s", amount, GIVES[resource] or resource)
     end
     local text = table.concat(parts, ", ")
     return card.target == "others" and "every other spy: " .. text or text
 end
 
--- Data/cards.json: what tools and a future client mod show. Card ids, levels and effects are stable.
+-- Each stat's value at this level, or nil without the group.
+local function at_level(group, level)
+    if not group then return nil end
+    local values = {}
+    for stat, per_level in pairs(group) do values[stat] = per_level[level] end
+    return values
+end
+
+-- Data/cards.json: what tools and the HUD client mod show. Card ids, levels and effects are stable.
+-- boost: what a boost does to its holder for `seconds` (the HUD mirrors the magazine part).
 function cards.state(config, match, global)
     local players = {}
     for _, player in ipairs(match.order) do
         local held = {}
         for _, id in ipairs(sorted_keys(player.cards)) do
             local card, level = config.pool[id], player.cards[id]
-            local effects = {}
-            for stat, values in pairs(card.stats or {}) do effects[stat] = values[level] end
             held[#held + 1] = {
-                id = id, name = card.name, tier = card.tier, level = level, max_level = max_level(card),
-                kind = card.armed and "armed" or card.stats and "stat" or "instant", effects = card.stats and effects or nil,
-                text = describe(card, level),
+                id = id, name = card.name, tier = card.tier, level = level, max_level = cards.max_level(card),
+                kind = card.armed and "armed" or card.stats and "stat" or "instant", effects = at_level(card.stats, level),
+                boost = card.target ~= "others" and at_level(card.boost, level) or nil,
+                seconds = card.seconds and card.seconds[level], text = cards.describe(card, level),
             }
         end
         players[#players + 1] = {
