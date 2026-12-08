@@ -457,23 +457,24 @@ local function tick()
 end
 
 math.randomseed(os.time())
-local last_error, queued_at
+local last_error, turn
 LoopAsync(1000, function()
     -- One tick at a time: ExecuteInGameThread changes this mod's Lua state from this thread, and in UE4SS 3.0.1
     -- that corrupts it while a tick still runs on the game thread (DIRadar's crashes, 2026-12-07/08). A tick
-    -- that never ran is replaced after 10 s.
-    if queued_at and os.time() - queued_at < 10 then return false end
-    queued_at = os.time()
+    -- that never ran is replaced after 10 s; if it runs after all, it leaves the newer tick's turn alone.
+    if turn and os.time() - turn.at < 10 then return false end
+    local mine = { at = os.time() }
+    turn = mine
     -- UE4SS's ExecuteInGameThread itself sometimes throws ("lua state has no instance"); uncaught,
     -- that ends this loop for good, as it did Hot Balance's tick on 2026-12-08.
     local queued, err = pcall(ExecuteInGameThread, function()
         local ok, err = pcall(tick)
         if not ok and err ~= last_error then log("tick failed: " .. tostring(err)) end
         last_error = not ok and err or nil
-        queued_at = nil
+        if turn == mine then turn = nil end
     end)
     if not queued then
-        queued_at = nil
+        turn = nil
         log("queueing the tick failed: " .. tostring(err))
     end
     return false

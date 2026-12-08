@@ -457,18 +457,20 @@ end)
 
 -- Every frame while a card is moving or something waits, every 250 ms otherwise. One update at a time, until
 -- it has finished: ExecuteInGameThread changes this mod's Lua state from this thread, and in UE4SS 3.0.1 that
--- corrupts it while an update still runs on the game thread. An update that never ran is replaced after 10 s.
+-- corrupts it while an update still runs on the game thread. An update that never ran is replaced after 10 s;
+-- if it runs after all, it leaves the newer update's turn alone.
 local ticks, queued_at, done = 0, -1000, true
 LoopAsync(5, function()
     ticks = ticks + 1
     local busy = ui.reveal or #inbox > 0 or #keys > 0
     if os.time() < quiet_until or not (done and (busy or ticks - queued_at >= 50) or ticks - queued_at >= 2000) then return false end
-    queued_at, done = ticks, false
+    local mine = ticks
+    queued_at, done = mine, false
     local queued, err = pcall(ExecuteInGameThread, function()
         local ok, update_err = pcall(update)
         if not ok and update_err ~= ui.error then log("update failed: " .. tostring(update_err)) end
         ui.error = not ok and update_err or nil
-        done = true
+        if queued_at == mine then done = true end
     end)
     if not queued then
         done = true
