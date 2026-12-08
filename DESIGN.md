@@ -1,4 +1,4 @@
-# Terminal Cards: design note
+# Wildcards: design note
 
 ## Why
 
@@ -62,14 +62,14 @@ Damage can only go up: each player's game computes its own damage, and the anti-
 - While a spy is down, its instant payouts wait for the player to be up again. If they respawn, the payout goes to the new spy.
 - Cards end when the player is eliminated (`bIsFactionEliminated`), is missing for 5 polls in a row (left the match), or the map changes. A player state whose owner is gone counts as missing: the game keeps a disconnected player's state. One missed poll ends nothing. A player who left and comes back starts again with an empty hand and can earn cards.
 - A killer never inherits a victim's cards. Inheriting would reward hunting the hacker, which is the deathmatch this design avoids.
-- A Hot Balance map hop counts as a map change, so cards end on a hop. If the game state can't be found for a poll, Hot Balance takes it for a map change and drops its effects, so Terminal Cards ends the match's cards too. That keeps the two mods' views the same.
+- A Hot Balance map hop counts as a map change, so cards end on a hop. If the game state can't be found for a poll, Hot Balance takes it for a map change and drops its effects, so Wildcards ends the match's cards too. That keeps the two mods' views the same.
 - **Hop replays.** A hop rebuilds the match on the next map, and Hot Balance completes the saved terminals again with a bot's spy, or a human's when no bot is alive. Those replays give XP like any terminal. With `bots_get_cards` off, a bot's replay pays nothing; a human placed for a replay draws a card for it. Telling replays apart needs a signal from Hot Balance (S12); an earlier version guessed from the counts and could swallow real hacks.
 
 ## Coexistence with Hot Balance
 
 Each mod re-enforces the stats it changes and rebases on any value it didn't write. If both enforced the same stat on the same player, they would ping-pong upward forever.
 
-So Terminal Cards writes nothing in the game. Every card is a Hot Balance command appended to `dihotbalance/Data/commands.jsonl`. Hot Balance is the only mod that writes these properties. The cost is a hard dependency: Terminal Cards stays off when Hot Balance isn't enabled.
+So Wildcards writes nothing in the game. Every card is a Hot Balance command appended to `dihotbalance/Data/commands.jsonl`. Hot Balance is the only mod that writes these properties. The cost is a hard dependency: Wildcards stays off when Hot Balance isn't enabled.
 
 - **Stat cards** are `effect` commands, with `player` set to Hot Balance's spy id and `multiply` set, and with the id `tc-<player>-<card>-<stat>`.
   - An upgrade resends the same id with the new value, and Hot Balance replaces the effect in place.
@@ -82,12 +82,12 @@ So Terminal Cards writes nothing in the game. Every card is a Hot Balance comman
   - Inventory is read (for Master Key) only when a payout is built. A failed read delays that card; it doesn't lose it or hold up anyone else's.
   - Every command's outcome (`applied`, `unknown`, `refused`, `ended`) is a `payout` line in `events.jsonl`, with `target` set when it went to another spy or everyone. A reply seen on the same poll as an elimination still counts. On a map change, actions still waiting are dropped without a line.
 - **Composition.** Hot Balance multiplies all effects on a stat, so a card ×1.10 and a host ×2 make ×2.2. A host `value` (set) effect sent after a card wins until the card is sent again.
-- **Survival.** Terminal Cards reads Hot Balance's command and result files.
+- **Survival.** Wildcards reads Hot Balance's command and result files.
   - When someone else's `clear` removes a card effect, it is sent again within a second. That covers `all=true` and the panel's End now on a `tc-…` id, including the panel's `args_text` form.
   - A balance `reload` resets weapon and tool stats, and Hot Balance re-applies every effect, cards included.
-- **Ends.** On elimination or leaving, Terminal Cards sends `clear id=…` for each card effect, again every 3 s until Hot Balance confirms it (an effect already gone counts as cleared). Unpaid instant actions are dropped. On a map change Hot Balance drops every effect itself.
+- **Ends.** On elimination or leaving, Wildcards sends `clear id=…` for each card effect, again every 3 s until Hot Balance confirms it (an effect already gone counts as cleared). Unpaid instant actions are dropped. On a map change Hot Balance drops every effect itself.
 - **Known limit: a Hot-Balance-only game-state gap.** Hot Balance treats any poll without a game state as a map change. It forgets its effects and their baselines but leaves the stats as they were. If that happens mid-match (not seen yet), the next card send rebases on the stale value and compounds once. This affects Hot Balance's own effects the same way. The fix belongs in Hot Balance: in `watch_map`, act only on a *different valid* address (`if address and address ~= game_state then`). That is a one-line change to propose, not one made here.
-- **Known limit: downed between send and apply.** Hot Balance's `give` doesn't check whether the spy is down. A spy downed in the ≤1 s between Terminal Cards' send and Hot Balance's apply can receive a charge and then lose it on a respawn. The fix belongs in Hot Balance: `give` refuses a dead spy before changing anything, with a player result of `false`, which Terminal Cards already retries.
+- **Known limit: downed between send and apply.** Hot Balance's `give` doesn't check whether the spy is down. A spy downed in the ≤1 s between Wildcards' send and Hot Balance's apply can receive a charge and then lose it on a respawn. The fix belongs in Hot Balance: `give` refuses a dead spy before changing anything, with a player result of `false`, which Wildcards already retries.
 - **Known limit: name collision.** Hot Balance's `player` selector matches a spy id *or* a display name. A player whose display name equals another spy's id (like `ace-83001`) would get that spy's card effects too. Ids change with each spy, so this is impractical to exploit. Fixing it needs an exact-id selector in Hot Balance.
 
 ## Telling the player

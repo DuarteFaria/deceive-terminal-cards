@@ -1,7 +1,7 @@
--- Terminal Cards HUD (client): deals the card a Terminal Cards server gives you onto your screen like a
+-- Wildcards HUD (client): deals the card a Wildcards server gives you onto your screen like a
 -- calling card, keeps your working cards in a strip at the right edge, and shows every card on a key
 -- (H). Built at runtime from stock UMG classes, the game's own textures and its Otterco font.
--- hand.lua decides what to show; this file draws it. Without a Terminal Cards server it does nothing.
+-- hand.lua decides what to show; this file draws it. Without a Wildcards server it does nothing.
 -- Its one write to the game: the player's own magazine size, which a card changes on the server only.
 --
 -- Learned on this client by Briefcase Tactical's HUD:

@@ -1,4 +1,4 @@
-"""Check a Terminal Cards config.json the way the server loads it, and print the deck it makes.
+"""Check a Wildcards config.json the way the server loads it, and print the deck it makes.
 
     python scripts/deck.py                     # the default deck
     python scripts/deck.py <server>/ue4ss/Mods/terminalcards/Data/config.json

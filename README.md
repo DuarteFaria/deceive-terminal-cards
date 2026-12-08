@@ -1,4 +1,4 @@
-# Terminal Cards
+# Wildcards
 
 A Deceive Inc. dedicated server mod: every vault terminal a spy completes deals them a random **card**, a power-up for the rest of the match. Cards come in five tiers, from common Civilian cards to ultra-rare VIP ones. Drawing a card you already hold upgrades it, up to level III. Made for Solo (8 spies, with bots filling the empty slots).
 
@@ -8,16 +8,18 @@ A Deceive Inc. dedicated server mod: every vault terminal a spy completes deals 
 
 ## Install
 
-**Terminal Cards needs [Hot Balance](https://github.com/DuarteFaria/deceive-hot-balance).** Every card effect is a Hot Balance command, so install and enable Hot Balance first. Without it, Terminal Cards logs a line and stays off.
+Wildcards was called Terminal Cards until v0.2.0. Its folders (`terminalcards`, `terminalcardshud`) and log lines (`[TerminalCards]`) keep that name, so installs and configs carry over.
 
-- **Briefcase:** add this mod's `catalog.json` release URL as a marketplace source, stop the server, then install **Terminal Cards** from **Mods → Available Mods**. The catalog uses schema 3, like Hot Balance's, so Briefcase must be recent enough to install Hot Balance from its catalog.
+**Wildcards needs [Hot Balance](https://github.com/DuarteFaria/deceive-hot-balance).** Every card effect is a Hot Balance command, so install and enable Hot Balance first. Without it, Wildcards logs a line and stays off.
+
+- **Briefcase:** add this mod's `catalog.json` release URL as a marketplace source, stop the server, then install **Wildcards** from **Mods → Available Mods**. The catalog uses schema 3, like Hot Balance's, so Briefcase must be recent enough to install Hot Balance from its catalog.
 - **By hand:** extract the release zip next to the server's `ue4ss` folder, then add `terminalcards : 1` to `ue4ss/Mods/mods.txt`, after `dihotbalance : 1`.
 
 ## The HUD (optional, for players)
 
 <img src="docs/images/extended-mag.jpg" alt="A Civilian card, Extended Mag level I, dealt from the second terminal" width="240" align="right">
 
-Players who install the **Terminal Cards HUD** client mod see each card as it's dealt, like a calling card, styled by its tier with the game's own colours, patterns and font. Their working cards stay in a strip at the right edge, with boost timers, and **H** shows every card they've drawn this match. Players without it play the same game and see nothing new, but a magazine card gives them only one free reload: their game reloads to its own magazine size, and the HUD is what sets it.
+Players who install the **Wildcards HUD** client mod see each card as it's dealt, like a calling card, styled by its tier with the game's own colours, patterns and font. Their working cards stay in a strip at the right edge, with boost timers, and **H** shows every card they've drawn this match. Players without it play the same game and see nothing new, but a magazine card gives them only one free reload: their game reloads to its own magazine size, and the HUD is what sets it.
 
 It runs in the [BriefcaseNative](https://github.com/EnoPM/BriefcaseNative) client, which starts the game without Easy Anti-Cheat, so it only works on community servers that run with anti-cheat off. Briefcase must never go into the Steam copy you play official matches with, so the HUD lives in a second copy of the game.
 
@@ -25,7 +27,7 @@ It runs in the [BriefcaseNative](https://github.com/EnoPM/BriefcaseNative) clien
 
 1. **Make a community copy of the game.** In Steam, right-click Deceive Inc. → **Manage → Browse local files**. Go up one folder and copy the whole `DeceiveInc` folder somewhere else, for example `C:\Games\DeceiveInc-Community` (about 16 GB).
 2. **Add the Briefcase client.** Download `BriefcaseNative-Client-windows-x64-<version>.zip` from [its latest release](https://github.com/EnoPM/BriefcaseNative/releases/latest) and extract it into the copy's `DeceiveInc\Binaries\Win64` folder. The HUD is tested with Briefcase 0.8.5.
-3. **Add the HUD.** Download `TerminalCardsHUD-windows-x64-<version>.zip` from [this mod's latest release](https://github.com/DuarteFaria/deceive-terminal-cards/releases/latest) and extract it into the same `Win64` folder. Its `enabled.txt` turns it on.
+3. **Add the HUD.** Download `WildcardsHUD-windows-x64-<version>.zip` from [this mod's latest release](https://github.com/DuarteFaria/deceive-terminal-cards/releases/latest) and extract it into the same `Win64` folder. Its `enabled.txt` turns it on.
 4. **Make a launcher.** In the copy's top folder (next to `DeceiveInc` and `Engine`), create `Play.cmd` with:
 
    ```bat
@@ -99,7 +101,7 @@ python scripts/package.py 0.0.0-dev --repo <owner>/<name> --install "<server fol
 python scripts/package.py 0.0.0-dev --repo <owner>/<name> --install-hud "<game>/DeceiveInc/Binaries/Win64"
 ```
 
-- The coexistence tests run the real Hot Balance scripts (`tests/vendor/dihotbalance`, see `SOURCE.txt` there) and Terminal Cards together against a fake match (`tests/fake_ue4ss.lua`).
+- The coexistence tests run the real Hot Balance scripts (`tests/vendor/dihotbalance`, see `SOURCE.txt` there) and Wildcards together against a fake match (`tests/fake_ue4ss.lua`).
 - Briefcase only installs packages that have a UE4SS C++ mod, so the package carries a no-op `dlls/main.dll`. Build it from a Visual Studio developer prompt:
 
 ```bat

@@ -1,4 +1,4 @@
--- Terminal Cards: each vault terminal a player completes deals them a card, a power-up for the rest
+-- Wildcards: each vault terminal a player completes deals them a card, a power-up for the rest
 -- of the match. The rules are in cards.lua; DESIGN.md explains them.
 --
 -- Safety, learned on this server (DIScore, BriefcaseTactical):
@@ -42,7 +42,7 @@ local STATE, EVENTS = DATA .. "cards.json", DATA .. "events.jsonl"
 local RETRY_SECONDS, INSTANT_TRIES, REPLY_SECONDS = 3, 10, 30
 
 if not ("\n" .. (read(MODS .. "/mods.txt") or "")):find("\n%s*dihotbalance%s*:%s*1") then
-    log("Hot Balance (dihotbalance) is not enabled in mods.txt; Terminal Cards needs it and stays off")
+    log("Hot Balance (dihotbalance) is not enabled in mods.txt; Wildcards needs it and stays off")
     return
 end
 
@@ -368,7 +368,7 @@ local function popup(state, level)
     if event then state:Client_ReceivedXPEvent(event, level) else log("xp_popup_event: no DIXPEvent " .. config.xp_popup_event) end
 end
 
--- Each human's hand, for the Terminal Cards HUD client mod: sent when it changes, on a new player
+-- Each human's hand, for the Wildcards HUD client mod: sent when it changes, on a new player
 -- state or controller, and with every card they draw. ClientMessage is a stock client RPC that a stock client only
 -- prints to its hidden console, so players without the mod see nothing.
 local told = {} -- player key -> player state and controller addresses and hand last sent

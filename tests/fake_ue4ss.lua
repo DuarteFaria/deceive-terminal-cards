@@ -1,4 +1,4 @@
--- A stand-in for UE4SS and the game objects Hot Balance and Terminal Cards touch, so both mods run
+-- A stand-in for UE4SS and the game objects Hot Balance and Wildcards touch, so both mods run
 -- unchanged against one match. Time is fake: fake.run(seconds) drives every LoopAsync.
 local fake = { clock = 0, loops = {}, logs = {}, objects = {}, popups = {}, messages = {} }
 local next_address, next_spy = 0x1000, 0
