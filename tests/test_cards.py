@@ -18,10 +18,10 @@ class CardsTest(unittest.TestCase):
     def player(self, **held):
         return self.lua.table_from({"key": "p1", "spy": "ace-1", "cards": held, "history": {}}, recursive=True)
 
-    def draw(self, player, *rolls, config=None):
+    def draw(self, player, *rolls, config=None, lowest=None):
         """rolls: the tier roll, then the card roll (default tiers: civilian < 0.45 < staff < 0.72 < guard < 0.88 < elite < 0.97 < vip)."""
         rolls = iter(rolls)
-        return tuple(self.cards.draw(config or self.config, player, lambda: next(rolls)))
+        return tuple(self.cards.draw(config or self.config, player, lambda: next(rolls), lowest))
 
     def step(self, match, players, global_count=None, config=None):
         snapshot = self.lua.table_from({"global": global_count, "players": players}, recursive=True)
@@ -46,6 +46,8 @@ class CardsTest(unittest.TestCase):
                               ({"pool": {"adrenaline": {"boost": {}}}}, "boost needs a stat"),
                               ({"pool": {"body_double": {"armed": {"below": 1.5, "does": "swap"}}}}, "armed needs"),
                               ({"tiers": {"mythic": 1}}, "unknown tier"),
+                              ({"bounty_tier": "boss"}, "bounty_tier must be"),
+                              ({"pool": {"vitality": {"carrier": True}}}, "carrier card must be armed"),
                               ({"bots_get_cards": "yes"}, "must be a boolean")):
             with self.subTest(message=message), self.assertRaisesRegex(Exception, message):
                 self.configure(**user)
@@ -55,6 +57,7 @@ class CardsTest(unittest.TestCase):
                             ((0.9, 0.5), "last_stand"), ((0.99, 0.0), "executive_access")):
             with self.subTest(card=card):
                 self.assertEqual(self.draw(self.player(), *rolls), (card, 1))
+        self.assertEqual(self.draw(self.player(), 0.0, 0.0, lowest="guard"), ("adrenaline", 1))  # a bounty rolls guard or rarer
 
     def test_draw_upgrades_and_drops_cards_at_their_top_level_or_the_cap(self):
         # Elite: body_double held (0.6 of 2.6) is drawn below 0.6 / 2.6, then last_stand.
@@ -134,6 +137,34 @@ class CardsTest(unittest.TestCase):
         self.assertEqual(len(match.players.p1.cards), 0)
         match.players.p1.cards.body_double = 1             # drawn again while still low
         self.assertEqual(fires(alice(0.1), bob), [("body_double", 0, "hans-1")])
+
+    def test_the_package_arms_getaway_and_a_single_killer_of_its_carrier_draws_a_bounty(self):
+        match = self.cards.new_match("m1", 1, "LVL_Test")
+        alice = lambda carrying=False, down=False, kills=0: {**self.alice(0), "carrying": carrying, "kills": kills,
+                                                    "spy": None if down else "ace-1", "health": None if down else 1.0}
+        bob = lambda kills=0, carrying=False, down=False: {**self.bob(0), "kills": kills, "carrying": carrying,
+                                                          "spy": None if down else "hans-1", "health": None if down else 1.0}
+        carol = lambda carrying=False, down=False: {"key": "p3", "state": 3, "name": "Carol", "bot": False, "eliminated": False, "terminals": 0,
+                                                    "kills": 0, "carrying": carrying, "spy": None if down else "octo-1", "health": None if down else 1.0}
+
+        def events(*players):
+            snapshot = self.lua.table_from({"players": list(players)}, recursive=True)
+            return [(e.kind, e.player.key, e.card, e.source)
+                    for e in self.cards.step(self.config, match, snapshot, lambda: 0.0).values()]
+
+        events(alice(), bob(), carol())
+        self.assertEqual(events(alice(True), bob(), carol()), [("grant", "p1", "getaway", "package")])
+        self.assertEqual(events(alice(), bob(), carol()), [])                     # delivered: disarmed, no bounty
+        self.assertIsNone(match.players.p1.cards.getaway)
+        events(alice(True), bob(), carol())
+        window = int(self.cards.BOUNTY_WINDOW)
+        self.assertEqual([events(alice(down=True), bob(kills=1), carol()) for _ in range(window + 1)],
+                         [[]] * window + [[("grant", "p2", "adrenaline", "bounty")]])  # settled once the window closes
+        # Two kills around the carrier going down: nobody can be named, so it goes unclaimed.
+        events(alice(down=True), bob(1), carol(carrying=True))
+        for _ in range(window):
+            self.assertEqual(events(alice(down=True, kills=1), bob(2), carol(down=True)), [])
+        self.assertEqual(events(alice(down=True, kills=1), bob(2), carol(down=True)), [("unclaimed", "p3", None, None)])
 
     def test_effects_payouts_and_published_text(self):
         config = self.configure(pool={"glass_cannon": {"weight": 1}})

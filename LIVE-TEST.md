@@ -65,6 +65,17 @@ Run each with only that card enabled. Every card's Hot Balance command already w
 | D7 | Scramble, Executive Access, VIP Treatment | One match each | As on the panel. A second hack draws a different card: a VIP card comes once a match |
 | D8 | the full deck (empty `config.json`) | Play normally | `drew` lines span the tiers; no `tick failed` or `gave up on` |
 
+## Pass E: the package
+
+Full deck. Needs someone to pick up the package.
+
+| # | Do | Expect |
+|---|---|---|
+| E1 | Pick up the package | Log: `<you> picked up the package; getaway armed` (S13) |
+| E2 | Carrying, drop below 30% health | You swap with a random living spy. Log: `getaway fired`. **Passed 2026-12-08** (default profile; the Glass Cannon test profile one-shots a 45-health carrier before a poll sees them low) |
+| E3 | Kill a bot that carries the package | Log: `<you> drew <card> <level> as the bounty on <bot>`, a Guard card or rarer (S14) |
+| E4 | Get killed while carrying | Your killer draws the bounty, or the log says `no bounty (…)` with the reason |
+
 ## Pass C: popup spike
 
 Use a disposable match. Config: `{"xp_popup_event": "LimitedEvent1"}`.
@@ -91,3 +102,5 @@ Remove `xp_popup_event` afterwards unless C1 shows a clean popup with no XP side
 | S10 | Is `HealthComponent.bIsDead` true while a spy is downed? | Duos or Trios only | Payouts to a downed spy can be lost on a respawn |
 | S11 | Not built: rewriting `EquippedDeck.EquippedPowerups` to show cards in the native power-up HUD | — | Needs a test of loot side effects first (see DESIGN.md) |
 | S12 | Does Hot Balance's hop replay (`ExternalServerCompleteInteraction`) give the completing spy `VaultComputer` XP? | A12 | If a human placed for a replay draws a card, replays pay; Hot Balance would need to tell Terminal Cards which completions are replays |
+| S13 | Does `ObjectiveCarrier` on the match game state name the carrier's spy, and clear when it's dropped or delivered? **Seen 2026-12-08: it names the carrier (E1).** Clearing on a drop or delivery is still unseen | E1 | Getaway never arms. Find another carrier signal |
+| S14 | Is the `DIXPEvent` for a kill named `Kill`, and does it rise within 3 s of the victim going down? **Open, 2026-12-08:** E4 named the right killer once, but that bot also killed a non-carrier 2.6 s later, which alone explains its Kill XP. A second carrier death (a bot's one-shot) found no Kill XP rise at all | E3 | Every bounty goes unclaimed. Fix the name or widen `BOUNTY_WINDOW` |

@@ -5,6 +5,7 @@ local cards = {}
 cards.MAX_LEVEL = 3
 cards.PATIENCE = 30      -- polls the match count may lag a paid terminal before it's reported (live: 14-15)
 cards.GRACE = 5         -- polls a player may stay unseen before their cards end
+cards.BOUNTY_WINDOW = 3 -- polls between the package carrier going down and their killer's Kill XP
 cards.TIERS = { "civilian", "staff", "guard", "elite", "vip" } -- common to ultra rare
 
 -- A card does one or more of:
@@ -12,6 +13,7 @@ cards.TIERS = { "civilian", "staff", "guard", "elite", "vip" } -- common to ultr
 --   boost   effects that last `seconds`
 --   heal, hurt, run (actions), give (resources), shuffle (every living spy)
 --   armed   fires once when the holder's health drops below `below`: swap places or a full heal
+-- carrier = true: an armed card picking up the package arms (never drawn); dropping it disarms.
 -- target = "others" sends heal, hurt, run and boost to every other living spy instead of the holder.
 -- A value is a number, or one number per level (I, II, III). A duplicate replaces the values.
 -- The damage cards start with weight 0 (never drawn): see DESIGN.md.
@@ -20,6 +22,7 @@ cards.DEFAULTS = {
     stat_level_cap = 3,   -- stat card levels one player can hold; past it they draw other cards
     upgrade_weight = 0.6, -- a card the player already holds is drawn this much less often
     xp_popup_event = "",  -- spike: a DIXPEvent name to pop on the player's screen per card, "" = off
+    bounty_tier = "guard", -- whoever takes out the package carrier draws from this tier or rarer, "" = off
     tiers = { civilian = 45, staff = 27, guard = 16, elite = 9, vip = 3 },
     pool = {
         intel_dump       = { tier = "civilian", name = "Intel Dump", give = { Intel = 5 } },
@@ -36,6 +39,7 @@ cards.DEFAULTS = {
         glass_cannon     = { tier = "guard", name = "Glass Cannon", weight = 0, stats = { damage_dealt = { 1.05, 1.08, 1.12 }, damage_taken = { 1.10, 1.15, 1.20 } } },
         body_double      = { tier = "elite", name = "Body Double", armed = { below = 0.30, does = "swap" } },
         last_stand       = { tier = "elite", name = "Last Stand", armed = { below = 0.25, does = "heal" } },
+        getaway          = { tier = "elite", name = "Getaway", weight = 0, carrier = true, armed = { below = 0.30, does = "swap" } },
         sabotage         = { tier = "elite", name = "Sabotage", target = "others", boost = { cooldown = 1.5 }, seconds = 45 },
         scramble         = { tier = "vip", name = "Scramble", shuffle = true },
         executive_access = { tier = "vip", name = "Executive Access", give = { Keycard_Orange = 1, Intel = 10 } },
@@ -45,7 +49,7 @@ cards.DEFAULTS = {
 
 local STATS = { max_health = "max health", cooldown = "cooldowns", magazine = "magazine", damage_dealt = "damage dealt", damage_taken = "damage taken" }
 local KEYCARDS = { "Keycard_Green", "Keycard_Blue", "Keycard_Purple", "Keycard_Orange" }
-local SETTINGS = { bots_get_cards = "boolean", stat_level_cap = "number", upgrade_weight = "number", xp_popup_event = "string" }
+local SETTINGS = { bots_get_cards = "boolean", stat_level_cap = "number", upgrade_weight = "number", xp_popup_event = "string", bounty_tier = "string" }
 local KINDS = { "stats", "boost", "heal", "hurt", "run", "give", "shuffle", "armed" }
 local RUN = { reset_cooldowns = "gadgets ready", refill = "full clip" }
 local ARMED = { swap = "swap places with a random spy", heal = "full heal" }
@@ -108,6 +112,7 @@ local function check(id, card)
         error(id .. ".armed needs does (swap or heal) and below (between 0 and 1)", 0)
     end
     if card.target ~= nil and card.target ~= "others" then error(id .. ".target can only be \"others\"", 0) end
+    if card.carrier and not card.armed then error("card " .. id .. ": a carrier card must be armed", 0) end
     return out
 end
 
@@ -119,6 +124,7 @@ function cards.configure(user)
         elseif type(user[key]) == kind and (kind ~= "number" or finite(user[key]) and user[key] >= 0) then config[key] = user[key]
         else error(key .. " must be a " .. (kind == "number" and "number, 0 or more" or kind), 0) end
     end
+    if config.bounty_tier ~= "" and not cards.DEFAULTS.tiers[config.bounty_tier] then error("bounty_tier must be a tier or \"\"", 0) end
     for tier, weight in pairs(user.tiers or {}) do
         if not cards.DEFAULTS.tiers[tier] then error("unknown tier " .. tostring(tier), 0) end
         if not (finite(weight) and weight >= 0) then error("tiers." .. tier .. " must be a number, 0 or more", 0) end
@@ -151,10 +157,11 @@ local function stat_levels(config, player)
     return total
 end
 
--- Deal one card: roll a tier, then a card in it. A card at its top level leaves the draw if it lasts
--- (stat or armed) or is VIP; cards that pay on each draw repeat their top level. Stat cards leave it
--- at the cap. An empty tier rolls down, then up. Returns the card id and its new level, or nil.
-function cards.draw(config, player, random)
+-- Deal one card: roll a tier (`lowest` or rarer), then a card in it. A card at its top level leaves
+-- the draw if it lasts (stat or armed) or is VIP; cards that pay on each draw repeat their top level.
+-- Stat cards leave it at the cap. An empty tier rolls down, then up. Returns the card id and its new
+-- level, or nil.
+function cards.draw(config, player, random, lowest)
     local room = stat_levels(config, player) < config.stat_level_cap
     local tiers = {}
     for _, id in ipairs(config.order) do
@@ -168,15 +175,19 @@ function cards.draw(config, player, random)
             tier.total = tier.total + weight
         end
     end
-    local total, rolled = 0, 1
-    for _, name in ipairs(cards.TIERS) do total = total + config.tiers[name] end
-    local roll = random() * total
+    local first = 1
     for index, name in ipairs(cards.TIERS) do
-        roll = roll - config.tiers[name]
+        if name == lowest then first = index end
+    end
+    local total, rolled = 0, first
+    for index = first, #cards.TIERS do total = total + config.tiers[cards.TIERS[index]] end
+    local roll = random() * total
+    for index = first, #cards.TIERS do
+        roll = roll - config.tiers[cards.TIERS[index]]
         if roll < 0 then rolled = index break end
     end
     local order = {}
-    for index = rolled, 1, -1 do order[#order + 1] = cards.TIERS[index] end
+    for index = rolled, first, -1 do order[#order + 1] = cards.TIERS[index] end
     for index = rolled + 1, #cards.TIERS do order[#order + 1] = cards.TIERS[index] end
     for _, name in ipairs(order) do
         local tier = tiers[name]
@@ -195,7 +206,7 @@ function cards.draw(config, player, random)
 end
 
 function cards.new_match(id, game, map)
-    return { id = id, game = game, map = map, players = {}, order = {}, unbacked = {}, poll = 0, paid = 0, events = 0 }
+    return { id = id, game = game, map = map, players = {}, order = {}, unbacked = {}, bounties = {}, poll = 0, paid = 0, events = 0 }
 end
 
 local function finish(player, reason, events)
@@ -204,9 +215,10 @@ local function finish(player, reason, events)
 end
 
 -- One poll. snapshot = { global = vault terminals unlocked or nil, players = { { key, state, name,
--- bot, eliminated, terminals, spy, health } } }, where state is the player state's address, terminals
--- its VaultComputer XP count, spy Hot Balance's id for their live spy and health its share of max
--- health (both nil while down or unseen).
+-- bot, eliminated, terminals, kills, carrying, spy, health } } }, where state is the player state's
+-- address, terminals and kills its VaultComputer and Kill XP counts, carrying whether they hold the
+-- package, spy Hot Balance's id for their live spy and health its share of max health (both nil
+-- while down or unseen).
 --
 -- A terminal pays as soon as the player's count rises. Counts seen first, on a new player state, or
 -- on a return after leaving are a baseline. The match's own count comes about 15 s after the XP, so
@@ -214,7 +226,12 @@ end
 -- PATIENCE polls is reported as unbacked.
 --
 -- An armed card fires when health is below its mark and spends a charge; the next charge waits until
--- health has been back above the mark. Returns grants, fires, ends and unbacked terminals, in order.
+-- health has been back above the mark. Picking up the package arms the carrier cards.
+--
+-- A carrier who goes down with the package is a bounty, settled BOUNTY_WINDOW polls later: the one
+-- player whose Kill XP rose within that many polls either side of it draws from bounty_tier or
+-- rarer. With no single killer it goes unclaimed.
+-- Returns grants, fires, ends, unclaimed bounties and unbacked terminals, in order.
 function cards.step(config, match, snapshot, random)
     match.poll = match.poll + 1
     local global = snapshot.global
@@ -226,7 +243,9 @@ function cards.step(config, match, snapshot, random)
             match.players[now.key] = player
             match.order[#match.order + 1] = player
         end
-        if player.ended == "left" or player.state ~= now.state then player.terminals = now.terminals end
+        if player.ended == "left" or player.state ~= now.state then
+            player.terminals, player.kills, player.carrying = now.terminals, now.kills, nil
+        end
         if player.ended == "left" then player.active, player.ended = true, nil end
         player.state, player.name, player.bot, player.spy, player.missing = now.state, now.name, now.bot, now.spy, 0
         seen[now.key] = true
@@ -237,11 +256,27 @@ function cards.step(config, match, snapshot, random)
             local id, level
             if player.active and (config.bots_get_cards or not player.bot) then id, level = cards.draw(config, player, random) end
             if id then
-                player.history[#player.history + 1] = { card = id, level = level, terminal = terminal }
-                events[#events + 1] = { kind = "grant", player = player, card = id, level = level, terminal = terminal }
+                player.history[#player.history + 1] = { card = id, level = level, terminal = terminal, source = "terminal" }
+                events[#events + 1] = { kind = "grant", player = player, card = id, level = level, terminal = terminal, source = "terminal" }
             end
         end
         player.terminals = math.max(player.terminals, now.terminals)
+        if (now.kills or 0) > (player.kills or 0) then player.killed, player.kills = match.poll, now.kills end
+        if now.carrying and not player.carrying and player.active and (config.bots_get_cards or not player.bot) then
+            for _, id in ipairs(config.order) do
+                if config.pool[id].carrier and not player.cards[id] then
+                    player.cards[id] = 1
+                    player.history[#player.history + 1] = { card = id, level = 1, source = "package" }
+                    events[#events + 1] = { kind = "grant", player = player, card = id, level = 1, source = "package" }
+                end
+            end
+        elseif player.carrying and not now.carrying then
+            for id, card in pairs(config.pool) do
+                if card.carrier then player.cards[id], player.tripped[id] = nil, nil end
+            end
+            if not now.spy or now.eliminated then match.bounties[#match.bounties + 1] = { victim = player, poll = match.poll } end
+        end
+        player.carrying = now.carrying
         for _, id in ipairs(sorted_keys(player.cards)) do
             local armed = config.pool[id].armed
             if armed and now.health and now.health >= armed.below then
@@ -259,6 +294,23 @@ function cards.step(config, match, snapshot, random)
                                             partner = armed.does == "swap" and partners[math.floor(random() * #partners) + 1] or nil }
                 end
             end
+        end
+    end
+    while match.bounties[1] and match.poll - match.bounties[1].poll >= cards.BOUNTY_WINDOW do
+        local bounty = table.remove(match.bounties, 1)
+        local killers = {}
+        for _, other in ipairs(match.order) do
+            if other ~= bounty.victim and (other.killed or -math.huge) >= bounty.poll - cards.BOUNTY_WINDOW then killers[#killers + 1] = other end
+        end
+        local killer, id, level = #killers == 1 and killers[1] or nil, nil, nil
+        if killer and killer.active and config.bounty_tier ~= "" and (config.bots_get_cards or not killer.bot) then
+            id, level = cards.draw(config, killer, random, config.bounty_tier)
+        end
+        if id then
+            killer.history[#killer.history + 1] = { card = id, level = level, source = "bounty" }
+            events[#events + 1] = { kind = "grant", player = killer, card = id, level = level, source = "bounty", victim = bounty.victim }
+        else
+            events[#events + 1] = { kind = "unclaimed", player = bounty.victim, reason = killer and (killer.name .. " can't draw") or (#killers .. " killers") }
         end
     end
     if global then

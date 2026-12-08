@@ -150,7 +150,7 @@ function fake.new_map(map)
     local world = object({ "World" }, map)
     local level = object({ "Level" }, "PersistentLevel", { _outer = world })
     fake.game = object({ "DeceiveIncMatchGameState", "DeceiveIncGameStateBase" }, "GameState",
-        { _outer = level, _terminals = 0, PlayerArray = setmetatable({}, PlayerArray) })
+        { _outer = level, _terminals = 0, PlayerArray = setmetatable({}, PlayerArray), ObjectiveCarrier = INVALID })
 end
 
 -- A spy for this player state; the old one, if any, is gone.
@@ -196,6 +196,14 @@ function fake.hack(state)
     local entry = state.XpData.PlayerXpEventInfo[2]
     entry.TriggerAmount = entry.TriggerAmount + 1
     fake.game._terminals = fake.game._terminals + 1
+end
+
+-- The package moves to this player's spy, or nobody's.
+function fake.carry(state) fake.game.ObjectiveCarrier = state and state.OwnedSpy or INVALID end
+
+function fake.kill(state)
+    local entry = state.XpData.PlayerXpEventInfo[1]
+    entry.TriggerAmount = entry.TriggerAmount + 1
 end
 
 function fake.load(path)

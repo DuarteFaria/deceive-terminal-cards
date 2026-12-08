@@ -33,7 +33,7 @@ Live status (2026-12-07, each card's Hot Balance command run from the panel or C
 |---|---|---|---|---|
 | Overclock | cooldowns ×0.90 | ×0.83 | ×0.75 | ✅ shows on the client |
 | Master Key | keycard 1 tier above your best | 2 tiers | 3 tiers | ✅ |
-| Field Kit | all gadgets off cooldown, full clip | + heal 15 | + heal 30 | ✅ cooldowns; refill 🧪 |
+| Field Kit | all gadgets off cooldown, full clip | + heal 15 | + heal 30 | ✅ |
 
 ### Guard (16%)
 
@@ -49,8 +49,8 @@ Armed cards fire when your health drops below their mark, checked every second. 
 
 | Card | Fires | Does | Live |
 |---|---|---|---|
-| Body Double | below 30% health | you swap places with a random living spy | ✅ swap; trigger 🧪 |
-| Last Stand | below 25% health | full heal. A burst that kills inside one second beats it | ✅ heal; trigger 🧪 |
+| Body Double | below 30% health | you swap places with a random living spy | ✅ (trigger and swap, 2026-12-08) |
+| Last Stand | below 25% health | full heal. A burst that kills inside one second beats it | ✅ (trigger and heal, 2026-12-08) |
 | Sabotage | on draw | every other living spy's cooldowns ×1.5 for 45 s | 🧪 |
 
 ### VIP (3%)
@@ -62,6 +62,15 @@ Each pays once, on draw. A player gets each VIP card at most once per match; a r
 | Scramble | every living spy moves to another spy's spot | ✅ |
 | Executive Access | an Orange keycard and +10 Intel | ✅ |
 | VIP Treatment | for 60 s: max health ×1.5, cooldowns ×0.25, magazine ×2 | ✅ applied and expired cleanly |
+
+## The package
+
+Two cards come from the package instead of a terminal. Seen live 2026-12-08: Getaway arms on pickup and its swap works (the carrier kept the package). Kill attribution is unreliable so far (one right answer that may be a coincidence, one carrier death with no killer found). Like Last Stand, Getaway can't beat a burst that kills inside one second.
+
+| Card | When | Does |
+|---|---|---|
+| Getaway | Picking up the package arms it; dropping or delivering the package disarms it | The first drop below 30% health while carrying swaps you with a random living spy, like Body Double |
+| Bounty | The carrier goes down with the package | 3 s later, the one player whose Kill XP rose within 3 s either side of it draws a card of Guard tier or rarer. If no single killer can be named, it goes unclaimed |
 
 ## Rules
 

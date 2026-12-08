@@ -242,6 +242,23 @@ class CoexistenceTest(unittest.TestCase):
                     self.assertEqual((match.alice.OwnedSpy._location.X, bob.OwnedSpy._location.X), (bob_at.X, alice_at.X))
                 self.assertEqual(match.state()["players"][0]["cards"], [])  # its one charge is spent
 
+    def test_the_package_carrier_gets_away_and_their_killer_draws_a_bounty(self):
+        match = Match(self, {"getaway", "adrenaline"})
+        bob = match.fake.player("Bob", "Hans", False, 2222)
+        match.run(1)
+        match.fake.carry(match.alice)
+        match.run(2)
+        alice_at, bob_at = match.alice.OwnedSpy._location, bob.OwnedSpy._location
+        match.alice.OwnedSpy._components.HealthComponent.Health = 20
+        match.run(3)
+        self.assertEqual((match.alice.OwnedSpy._location.X, bob.OwnedSpy._location.X), (bob_at.X, alice_at.X))
+        match.alice.OwnedSpy._components.HealthComponent.bIsDead = True
+        match.fake.carry(None)
+        match.fake.kill(bob)
+        match.run(5)
+        self.assertAlmostEqual(match.cooldown(bob), 20 * 0.25)
+        self.assertEqual([(c["id"], c["level"]) for c in match.state()["players"][1]["cards"]], [("adrenaline", 1)])
+
     def test_moment_cards_reach_the_other_spies_once_and_boosts_wear_off(self):
         match = Match(self, {"power_surge"})
         bob = match.fake.player("Bob", "Hans", False, 2222)
