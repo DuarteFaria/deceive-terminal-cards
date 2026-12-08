@@ -71,8 +71,8 @@ local function spy_id(spy)
     return (name_of(spy:GetClass()):match("^BPSpy_([^_]+)") or "spy"):lower() .. "-" .. name_of(spy):match("(%d%d?%d?%d?%d?)$")
 end
 
-local function terminals_of(state)
-    local list, wanted = state.XpData.PlayerXpEventInfo, xp_events().VaultComputer
+local function xp_count(state, event)
+    local list, wanted = state.XpData.PlayerXpEventInfo, xp_events()[event]
     for index = 1, #list do
         local entry = list[index]
         if entry.EventType == wanted then return entry.TriggerAmount end
@@ -96,6 +96,9 @@ end
 
 local function snapshot(game)
     local players, states, list = {}, {}, game.PlayerArray
+    local match_state = game:IsA(MATCH_STATE)
+    local carrier = match_state and game.ObjectiveCarrier
+    local carrier_state = carrier and carrier:IsValid() and carrier.PlayerState:IsValid() and carrier.PlayerState:GetAddress()
     for index = 1, list:GetArrayNum() do
         local state = list[index]
         -- The game may keep a state for a player who left, and a human's Bandit id arrives a moment
@@ -107,13 +110,14 @@ local function snapshot(game)
             local alive = health and health:IsValid() and not health.bIsDead
             players[#players + 1] = {
                 key = key, state = state:GetAddress(), name = state.PlayerNamePrivate:ToString(), bot = state.bIsABot,
-                eliminated = state.bIsFactionEliminated, terminals = terminals_of(state),
+                eliminated = state.bIsFactionEliminated, terminals = xp_count(state, "VaultComputer"), kills = xp_count(state, "Kill"),
+                carrying = state:GetAddress() == carrier_state,
                 spy = alive and spy_id(spy) or nil, health = alive and health.Health / health.MaxHealth or nil,
             }
             states[key] = state
         end
     end
-    return { players = players, global = game:IsA(MATCH_STATE) and game:GetVaultTerminalUnlockedCount() or nil }, states
+    return { players = players, global = match_state and game:GetVaultTerminalUnlockedCount() or nil }, states
 end
 
 -- What a Master Key needs to know about the spy: their best keycard. nil when the read fails, so
@@ -374,8 +378,14 @@ local function tick()
         if event.kind == "grant" or event.kind == "fire" then
             grants[#grants + 1] = { key = player.key, card = event.card, level = event.level, fire = event.kind == "fire", partner = event.partner }
         end
-        if event.kind == "grant" then
+        if event.source == "package" then
+            log(player.name .. " picked up the package; " .. event.card .. " armed")
+        elseif event.source == "bounty" then
+            log(string.format("%s drew %s %d as the bounty on %s", player.name, event.card, event.level, event.victim.name))
+        elseif event.kind == "grant" then
             log(string.format("%s drew %s %d on terminal %d", player.name, event.card, event.level, event.terminal))
+        elseif event.kind == "unclaimed" then
+            log(player.name .. " went down carrying the package; no bounty (" .. event.reason .. ")")
         elseif event.kind == "fire" then
             log(string.format("%s's %s fired%s; %d charge%s left", player.name, event.card,
                 event.partner and " (swap with " .. event.partner .. ")" or "", event.level, event.level == 1 and "" or "s"))
@@ -385,7 +395,8 @@ local function tick()
             log(string.format("%s's terminal %d XP wasn't followed by a rise of the match count within %d s", player.name, event.terminal, cards.PATIENCE))
         end
         note(lines, { kind = event.kind, player = player.key, name = player.name, card = event.card, level = event.level,
-                      terminal = event.terminal, reason = event.reason, partner = event.partner })
+                      terminal = event.terminal, reason = event.reason, partner = event.partner, source = event.source,
+                      victim = event.victim and event.victim.key })
     end
     if #lines > 0 then write(EVENTS, table.concat(lines), "ab") end
     publish(cards.state(config, match, now.global))
@@ -401,11 +412,14 @@ end
 math.randomseed(os.time())
 local last_error
 LoopAsync(1000, function()
-    ExecuteInGameThread(function()
+    -- UE4SS's ExecuteInGameThread itself sometimes throws ("lua state has no instance"); uncaught,
+    -- that ends this loop for good, as it did Hot Balance's tick on 2026-12-08.
+    local queued, err = pcall(ExecuteInGameThread, function()
         local ok, err = pcall(tick)
         if not ok and err ~= last_error then log("tick failed: " .. tostring(err)) end
         last_error = not ok and err or nil
     end)
+    if not queued then log("queueing the tick failed: " .. tostring(err)) end
     return false
 end)
 
