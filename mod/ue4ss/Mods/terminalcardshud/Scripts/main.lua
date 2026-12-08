@@ -12,7 +12,8 @@
 -- - Game objects are kept with their full name and checked before use, never looked up by path: UE4SS's
 --   StaticFindObject(path) answers from a cache that keeps freed objects, and with a class it scans every
 --   object (2026-12-08: crashes, a card drawn with a character skin, then a frozen game).
--- - Nothing touches the game during a map load: every travel signal starts a quiet period.
+-- - Nothing touches the game during a map load: every travel signal starts a quiet period. Not every map
+--   load sends one (2026-12-08: leaving a lobby crashed the game), so the controller is asked for each update.
 local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\][Ss]cripts[/\\]")
 package.path = root .. "/Scripts/?.lua;" .. package.path
 local json = require("json")
@@ -269,36 +270,28 @@ end
 
 local SETTLE = 3      -- seconds a new controller is watched before anything is drawn
 local QUIET = 20      -- seconds after a travel signal that nothing touches the game (BriefcaseTactical's tested value)
-local SEARCH = 2      -- seconds between controller searches
 
 local view = hand.new()
 local inbox, keys = {}, {}
-local ui = {}         -- owner, since, reveal = { widget, card, of }, hand = { widget, shape, panel, timers }
-local quiet_until, searched_at, translation = os.time() + 45, -100, true -- the boot screen loads a map unannounced
+local ui = {}         -- owner, since, now, reveal = { widget, card, of }, hand = { widget, shape, panel, timers }
+local quiet_until, translation = os.time() + 45, true -- the boot screen loads a map unannounced
 
-local controller_ref
 local magazines, magazines_at = {}, 0 -- weapon address -> { own = the game's magazine size, set = the size we wrote }
 -- Forgets every object of the old world: touching one while it is unloaded, even to check it, crashes the game.
 local function drop(reason)
-    view, inbox, keys, ui, controller_ref, magazines, magazines_at, loaded = hand.new(), {}, {}, {}, nil, {}, 0, {}
+    view, inbox, keys, ui, magazines, magazines_at, loaded = hand.new(), {}, {}, {}, {}, 0, {}
     quiet_until = os.time() + QUIET
     log("dropped the HUD: " .. reason)
 end
 
-local function controller()
-    local pc = find(controller_ref)
-    if pc or os.time() - searched_at < SEARCH then return pc end
-    searched_at = os.time()
-    for _, candidate in ipairs(FindAllOf("DeceiveIncPlayerController") or {}) do
-        local ok, mine = pcall(function() return candidate:IsLocalController() end)
-        if ok and mine and not candidate:GetFullName():find("Default__", 1, true) then
-            controller_ref = ref(candidate)
-            return candidate
-        end
-    end
-end
-
 local statics = StaticFindObject("/Script/Engine.Default__GameplayStatics")
+local game_instance -- lives as long as the process
+-- Asked of the game each update, never kept: leaving a lobby from the menu sends no travel signal.
+local function controller()
+    if not (game_instance and game_instance:IsValid()) then game_instance = FindFirstOf("GameInstance") end
+    local pc = statics:GetPlayerController(game_instance, 0)
+    if pc:IsValid() then return pc end
+end
 
 -- Drawing -----------------------------------------------------------------------------------------
 
@@ -404,18 +397,14 @@ end
 local function update()
     local pc = controller()
     if not pc then return end
-    local owner = pc:GetFullName()
+    local owner = pc:GetFullName() .. "@" .. pc:GetAddress()
     local now = statics:GetRealTimeSeconds(pc)
-    if owner ~= ui.owner then
-        if ui.owner then -- same world, so its widgets are still ours to remove and queued messages are for this player
-            remove(ui.reveal and ui.reveal.widget)
-            remove(ui.hand and ui.hand.widget)
-            local pending = inbox
-            drop("new player controller")
-            inbox = pending
-        end
+    -- Another controller, or a world clock that went back, is a new world: the old objects may be freed.
+    if owner ~= ui.owner or now < ui.now then
+        if ui.owner then drop("new world") end
         ui.owner, ui.since = owner, now
     end
+    ui.now = now
     if now - ui.since < SETTLE then return end
     for _, text in ipairs(inbox) do
         local ok, err = pcall(hand.receive, view, text, now, json.decode)
