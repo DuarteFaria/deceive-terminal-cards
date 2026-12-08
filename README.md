@@ -19,9 +19,27 @@ A Deceive Inc. dedicated server mod: every vault terminal a spy completes deals 
 
 Players who install the **Terminal Cards HUD** client mod see each card as it's dealt, like a calling card, styled by its tier with the game's own colours, patterns and font. Their working cards stay in a strip at the right edge, with boost timers, and **H** shows every card they've drawn this match. Players without it play the same game and see nothing new, but a magazine card gives them only one free reload: their game reloads to its own magazine size, and the HUD is what sets it.
 
-It needs the [Briefcase](https://github.com/enopm/BriefcaseNative) client, which starts the game without Easy Anti-Cheat, so it only works on community servers that run with anti-cheat off. Extract `TerminalCardsHUD-windows-x64-<version>.zip` into the client's `DeceiveInc/Binaries/Win64` folder; its `enabled.txt` turns it on. A different key goes in the HUD's `Data/config.json`: `{"key": "J"}` (a UE4SS key name).
+It runs in the [BriefcaseNative](https://github.com/EnoPM/BriefcaseNative) client, which starts the game without Easy Anti-Cheat, so it only works on community servers that run with anti-cheat off. Briefcase must never go into the Steam copy you play official matches with, so the HUD lives in a second copy of the game.
 
-Don't install Briefcase into the Steam copy of the game you play on official servers: its `version.dll` loads on every launch, Easy Anti-Cheat ones included. Use a separate copy of the game for community servers.
+### Install the HUD
+
+1. **Make a community copy of the game.** In Steam, right-click Deceive Inc. → **Manage → Browse local files**. Go up one folder and copy the whole `DeceiveInc` folder somewhere else, for example `C:\Games\DeceiveInc-Community` (about 16 GB).
+2. **Add the Briefcase client.** Download `BriefcaseNative-Client-windows-x64-<version>.zip` from [its latest release](https://github.com/EnoPM/BriefcaseNative/releases/latest) and extract it into the copy's `DeceiveInc\Binaries\Win64` folder. The HUD is tested with Briefcase 0.8.5.
+3. **Add the HUD.** Download `TerminalCardsHUD-windows-x64-<version>.zip` from [this mod's latest release](https://github.com/DuarteFaria/deceive-terminal-cards/releases/latest) and extract it into the same `Win64` folder. Its `enabled.txt` turns it on.
+4. **Make a launcher.** In the copy's top folder (next to `DeceiveInc` and `Engine`), create `Play.cmd` with:
+
+   ```bat
+   @echo off
+   set SteamAppId=820520
+   set SteamGameId=820520
+   cd /d "%~dp0DeceiveInc\Binaries\Win64"
+   start "" Briefcase.ClientLauncher.exe
+   ```
+
+   The Steam variables let the game reach its online services when it isn't started from Steam.
+5. **Play.** With Steam running, double-click `Play.cmd` and join a community server. Hack a terminal: the card flies in at the right edge, and **H** shows your hand.
+
+**After a game update,** copy the Steam `DeceiveInc` folder over your community copy again. Briefcase and the HUD are extra files, so they stay. **For a new HUD version,** extract its zip over the old one. To use another key than H, put `{"key": "J"}` (a UE4SS key name) in `ue4ss\Mods\terminalcardshud\Data\config.json`.
 
 ## Configure
 
