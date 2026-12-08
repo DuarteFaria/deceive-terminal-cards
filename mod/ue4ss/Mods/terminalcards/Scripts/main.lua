@@ -11,7 +11,8 @@
 --   (RegisterLoadMapPreHook never fires on this server).
 -- - This mod writes nothing in the game. Every card effect is a Hot Balance command, so the two mods
 --   never fight over a property and Hot Balance composes cards with its own effects. The only game
---   call besides getters is the opt-in xp_popup_event spike.
+--   calls besides getters are ClientMessage (each player's hand, for the HUD client mod) and the
+--   opt-in xp_popup_event spike.
 local root = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)[/\\][Ss]cripts[/\\]")
 package.path = root .. "/Scripts/?.lua;" .. package.path
 local json = require("json")
@@ -45,7 +46,8 @@ if not ("\n" .. (read(MODS .. "/mods.txt") or "")):find("\n%s*dihotbalance%s*:%s
     return
 end
 
-local config = cards.configure(json.decode(read(DATA .. "config.json") or "{}"))
+local config_text = read(DATA .. "config.json") or "{}"
+local config = cards.configure(json.decode(config_text))
 write(EVENTS, "")
 
 -- Engine reads -----------------------------------------------------------------------------------
@@ -338,6 +340,20 @@ end
 
 local published, matches = nil, 0
 
+-- config.json is read again at each map change, when nobody holds a card; a bad one keeps the last good one.
+local function reload_config()
+    local text = read(DATA .. "config.json") or "{}"
+    if text == config_text then return end
+    config_text = text
+    local ok, result = pcall(function() return cards.configure(json.decode(text)) end)
+    if ok then
+        config = result
+        log("config.json reloaded; " .. #config.order .. " cards in the pool")
+    else
+        log("config.json not loaded, keeping the last good one: " .. tostring(result))
+    end
+end
+
 -- Replace cards.json whole, so a reader never sees half a file; a failed replace is tried again.
 local function publish(state)
     local text = json.encode(state)
@@ -352,6 +368,29 @@ local function popup(state, level)
     if event then state:Client_ReceivedXPEvent(event, level) else log("xp_popup_event: no DIXPEvent " .. config.xp_popup_event) end
 end
 
+-- Each human's hand, for the Terminal Cards HUD client mod: sent when it changes, on a new player
+-- state or controller, and with every card they draw. ClientMessage is a stock client RPC that a stock client only
+-- prints to its hidden console, so players without the mod see nothing.
+local told = {} -- player key -> player state and controller addresses and hand last sent
+local function tell(states, current, events)
+    local drawn = {}
+    for _, event in ipairs(events) do
+        if event.kind == "grant" then
+            local list = drawn[event.player.key] or {}
+            list[#list + 1] = { id = event.card, source = event.source, terminal = event.terminal }
+            drawn[event.player.key] = list
+        end
+    end
+    for _, player in ipairs(current.players) do
+        local state = states[player.key]
+        local sent = state and not player.bot and state:GetAddress() .. state:GetOwner():GetAddress() .. json.encode(player.cards)
+        if sent and (sent ~= told[player.key] or drawn[player.key]) then
+            state:GetOwner():ClientMessage("TC1 " .. json.encode({ cards = player.cards, drawn = drawn[player.key] }), FName("TC1"), 0)
+            told[player.key] = sent
+        end
+    end
+end
+
 local function tick()
     read_replies()
     local game = game_state()
@@ -364,6 +403,7 @@ local function tick()
     local map = name_of(game:GetOuter():GetOuter())
     if not match or match.game ~= game:GetAddress() or match.map ~= map then
         -- Hot Balance drops every effect on a map change, so nothing is cleared or sent again.
+        reload_config()
         matches = matches + 1
         match = cards.new_match(session .. "-" .. matches, game:GetAddress(), map)
         sent, grants, actions, requests = {}, {}, {}, {}
@@ -399,27 +439,39 @@ local function tick()
                       victim = event.victim and event.victim.key })
     end
     if #lines > 0 then write(EVENTS, table.concat(lines), "ab") end
-    publish(cards.state(config, match, now.global))
+    local current = cards.state(config, match, now.global)
+    publish(current)
     sync_effects(cards.effects(config, match))
     if config.xp_popup_event ~= "" then
         for _, event in ipairs(events) do
-            if event.kind == "grant" then popup(states[event.player.key], event.level) end
+            local state = states[event.player.key]
+            if event.kind == "grant" and state and not event.player.bot then popup(state, event.level) end
         end
     end
     pay(states, now)
+    tell(states, current, events)
 end
 
 math.randomseed(os.time())
-local last_error
+local last_error, queued_at
 LoopAsync(1000, function()
+    -- One tick at a time: ExecuteInGameThread changes this mod's Lua state from this thread, and in UE4SS 3.0.1
+    -- that corrupts it while a tick still runs on the game thread (DIRadar's crashes, 2026-12-07/08). A tick
+    -- that never ran is replaced after 10 s.
+    if queued_at and os.time() - queued_at < 10 then return false end
+    queued_at = os.time()
     -- UE4SS's ExecuteInGameThread itself sometimes throws ("lua state has no instance"); uncaught,
     -- that ends this loop for good, as it did Hot Balance's tick on 2026-12-08.
     local queued, err = pcall(ExecuteInGameThread, function()
         local ok, err = pcall(tick)
         if not ok and err ~= last_error then log("tick failed: " .. tostring(err)) end
         last_error = not ok and err or nil
+        queued_at = nil
     end)
-    if not queued then log("queueing the tick failed: " .. tostring(err)) end
+    if not queued then
+        queued_at = nil
+        log("queueing the tick failed: " .. tostring(err))
+    end
     return false
 end)
 

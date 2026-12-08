@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from package import build, install  # noqa: E402
+from package import build, build_hud, install  # noqa: E402
 
 
 class PackageTest(unittest.TestCase):
@@ -17,6 +17,11 @@ class PackageTest(unittest.TestCase):
         for script in (ROOT / "mod").rglob("*.lua"):
             with self.subTest(script=script.name):
                 self.assertIsNone(compile_error(script.read_text(encoding="utf-8"), script.name))
+
+    def test_the_hud_ships_its_scripts_the_shared_json_and_turns_itself_on(self):
+        with zipfile.ZipFile(build_hud("1.2.3", Path(tempfile.mkdtemp()))) as package:
+            self.assertEqual(sorted(name.removeprefix("ue4ss/Mods/terminalcardshud/") for name in package.namelist()),
+                             ["Scripts/hand.lua", "Scripts/json.lua", "Scripts/main.lua", "enabled.txt"])
 
     @unittest.skipUnless((ROOT / "mod/ue4ss/Mods/terminalcards/dlls/main.dll").is_file(), "stub DLL not built")
     def test_build_and_install_enable_the_mod_like_briefcase(self):

@@ -172,6 +172,21 @@ class CoexistenceTest(unittest.TestCase):
         self.assertEqual([(e["kind"], e["seq"], e["terminal"]) for e in events], [("grant", 1, 1), ("grant", 1, 1)])
         self.assertNotEqual(events[0]["match"], events[1]["match"])
 
+    def test_config_json_is_reloaded_at_a_map_change_and_a_bad_one_keeps_the_last_good_one(self):
+        match = Match(self, {"vitality"})
+        config = json.loads((match.data / "config.json").read_text())
+        config["pool"]["vitality"] = {"stats": {"max_health": 1.5}}
+        for map, text in (("LVL_Next", json.dumps(config)), ("LVL_Third", '{"tier": {}}')):
+            (match.data / "config.json").write_text(text)
+            match.fake.new_map(map)
+            alice = match.fake.player("Alice", "Ace", False, 1111)
+            match.run(1)
+            match.fake.hack(alice)
+            match.run()
+            self.assertAlmostEqual(match.health(alice), 110 * 1.5)
+        self.assertIn("[TerminalCards] config.json reloaded; 1 cards in the pool\n", match.logs())
+        self.assertIn("[TerminalCards] config.json not loaded, keeping the last good one: unknown setting tier\n", match.logs())
+
     def test_an_instant_card_waits_out_failed_reads_without_holding_up_others(self):
         match = Match(self, {"master_key"}, xp_popup_event="LimitedEvent1")
         bob = match.fake.player("Bob", "Hans", False, 2222)
@@ -272,6 +287,28 @@ class CoexistenceTest(unittest.TestCase):
         self.assertAlmostEqual(match.cooldown(), 20 * 0.25)
         match.run(20)
         self.assertEqual(match.cooldown(), 20)
+
+    def test_each_human_is_told_their_hand_once_per_change(self):
+        match = Match(self, {"adrenaline"})
+        bot = match.fake.player("Bot", "Hans", True)
+        match.run(1)
+
+        def told():
+            return [(m.to, m.kind, json.loads(m.text.removeprefix("TC1 "))) for m in match.fake.messages.values()]
+        self.assertEqual(told(), [(match.alice._owner._address, "TC1", {"cards": []})])
+        match.fake.hack(match.alice)
+        match.fake.hack(bot)
+        match.run(5)
+        (_, _, message), = told()[1:]  # bots and unchanged hands are never told
+        self.assertEqual(message["drawn"], [{"id": "adrenaline", "source": "terminal", "terminal": 1}])
+        self.assertEqual([(c["id"], c["tier"], c["level"], c["seconds"]) for c in message["cards"]], [("adrenaline", "guard", 1, 20)])
+        match.alice._owner = bot._owner  # a new controller for the same player state
+        match.run(1)
+        self.assertEqual(told()[-1][:2], (bot._owner._address, "TC1"))
+        match.fake.new_map("LVL_Next")
+        alice = match.fake.player("Alice", "Ace", False, 1111)
+        match.run(2)
+        self.assertEqual(told()[-1], (alice._owner._address, "TC1", {"cards": []}))  # a new player state hears it again
 
     def test_it_stays_off_without_hot_balance(self):
         match = Match(self, {"vitality"}, hot_balance=False)

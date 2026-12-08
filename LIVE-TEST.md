@@ -2,7 +2,7 @@
 
 Run this on a test server, or on the Briefcase server while nobody else is playing. Every step that installs, starts or stops the server is yours to run. When you share `UE4SS.log`, keep only lines that start with `[TerminalCards]` or `[DIHotBalance]`. Some other lines hold auth tokens.
 
-The plan runs in three passes, so each one exercises a single thing and doesn't depend on a lucky draw: one stat card, then instant cards, then the popup spike.
+Each pass exercises a single thing and doesn't depend on a lucky draw: one stat card, instant cards, the deck's new cards, the package, the popup spike, then the HUD client mod.
 
 ## Setup
 
@@ -10,7 +10,7 @@ The plan runs in three passes, so each one exercises a single thing and doesn't 
 2. Make sure Hot Balance is installed and set to `dihotbalance : 1` in `ue4ss\Mods\mods.txt`. On the Briefcase server it is currently `0`.
 3. Build the stub DLL (README → Develop), then install from PowerShell:
    `python scripts/package.py 0.1.0 --repo <owner>/<name> --install "$env:LOCALAPPDATA\Briefcase\ServerApp\servers\<id>"`
-4. Copy a pass's config (below) into `ue4ss\Mods\terminalcards\Data\config.json`. Restart the server between passes.
+4. Copy a pass's config (below) into `ue4ss\Mods\terminalcards\Data\config.json`. It's read again at the next map (`config.json reloaded` in the log), so passes need no restart.
 5. Start the server. Check that `UE4SS.log` has `[TerminalCards] ready; … cards in the pool` and no `tick failed`.
 
 Check the effects with the Hot Balance CLI on the server machine: `python -m dihotbalance --server <id> effects` and `python -m dihotbalance --server <id> players detail=true` (`--server` takes the Briefcase server id or folder, and can be left out when only one server has Hot Balance). If it isn't installed: `python -m pip install "git+https://github.com/DuarteFaria/deceive-hot-balance#subdirectory=companion"`. The panel at http://127.0.0.1:8790 shows the same under Running.
@@ -78,13 +78,30 @@ Full deck. Needs someone to pick up the package.
 
 ## Pass C: popup spike
 
-Use a disposable match. Config: `{"xp_popup_event": "LimitedEvent1"}`.
+Use a disposable match. Config: `{"xp_popup_event": "Powerup_Civilian"}`.
 
 | # | Do | Expect |
 |---|---|---|
-| C1 | Hack a terminal and watch the screen (S6) | Is there an XP popup? Note its text, and check the end-of-match report and XP for a change |
+| C1 | Hack a terminal and watch the screen (S6) | Within ~2 s of the log's `drew` line, a "Field Upgrades +1 XP" popup. The end-of-match report shows no Field Upgrades XP you didn't earn, and total XP matches a match with the popup off |
 
 Remove `xp_popup_event` afterwards unless C1 shows a clean popup with no XP side effect.
+
+## Pass F: the HUD
+
+Play from a game copy with the Briefcase client and the HUD (on this PC: `C:\Users\Duarte\Games\DeceiveInc-Briefcase`, started with `DeceiveInc\Binaries\Win64\Briefcase.ClientLauncher.exe`). Full deck. If you can, have a second player on a stock client. When you share the client's `UE4SS.log` (in that `Win64\ue4ss` folder), keep only lines that start with `[TerminalCardsHUD]`.
+
+| # | Do | Expect |
+|---|---|---|
+| F1 | Start the game | Log: `[TerminalCardsHUD] ready; H shows your hand`. No `missing game asset` or `style step … failed` lines (S15) |
+| F2 | Join a match and hack a terminal | Within ~2 s a card flies in left of the right edge, holds 3 s and fades: tier band, name, rules text, level, `TERMINAL 1`. Then a strip chip for it at the right edge (S16) |
+| F3 | Draw a boost (Adrenaline) | Its chip counts down and goes away when the boost ends |
+| F4 | Press H, then H again; then press H and wait 10 s | The whole hand opens over a dimmed screen and closes; it also closes by itself. Spent one-shot cards are faded, marked `USED` |
+| F5 | Pick up the package; kill a package carrier | Getaway is dealt with `PACKAGE`; a bounty card with `BOUNTY` |
+| F6 | Play into the next map | The strip empties at the map change, and the HUD works in the new match |
+| F7 | The stock client | Nothing new on screen, and the game plays the same |
+| F8 | Take a screenshot with the strip and a dealt card showing | Placement doesn't cover the game's HUD. Positions are constants at the top of the HUD's `main.lua` |
+| F9 | Play a second match and draw a card of a tier you drew in the first; then go back to the main menu | No crash, and the cards look the same as in the first match. A path lookup once returned a freed object from UE4SS's cache (DESIGN.md) |
+| F10 | Draw Extended Mag (or Adrenaline), empty the clip and reload, twice | Every reload fills to the bigger magazine (Ace: 6 at level I). After Adrenaline ends, reloads go back to the card-only size. A stock client gets only the one free reload |
 
 ## Open spikes
 
@@ -95,7 +112,7 @@ Remove `xp_popup_event` afterwards unless C1 shows a clean popup with no XP side
 | S3 | Are `bIsABot` and `BanditIDCRC` right for humans and bots? **Seen 2026-12-07: right, but a human's Bandit id is 0 for the first seconds of a map; humans are now tracked once it's set** | A1 | Bots get cards with the option off, or humans share keys |
 | S4 | ~~Gadget Cache charges~~ **Answered 2026-12-07:** a charge of a placed gadget only helps once the placed one breaks. Gadget Cache was dropped | — | — |
 | S5 | Is +5 Intel a sensible amount? | B5 | Tune `pool.intel_dump.give.Intel` |
-| S6 | Does `Client_ReceivedXPEvent` show anything on a retail client, and does it change XP or rewards? | C1 | Leave it off. The JSON files stay the only channel |
+| S6 | Does `Client_ReceivedXPEvent` show anything on a retail client, and does it change XP or rewards? | C1 | Leave it off. Players without the HUD get no cue |
 | S7 | Does the match count follow every terminal's XP within 30 s? **Measured 2026-12-07: 14–15 s after the XP, every time**, so cards now pay on the XP and the count only audits | The log, `events.jsonl` | An `unbacked` line means the count fell behind: a terminal stopped during its 15 s hack, or XP that wasn't a terminal. The count backs terminals in total, so it doesn't say whose |
 | S8 | Do weapon and cooldown changes from Hot Balance show on a retail client, e.g. Extended Mag's clip (and its free reload) and Overclock's timer? | Pass A with `overclock` or `extended_mag` as the only card | The server and the client disagree. Drop the card |
 | S9 | Does a same-map replay get a new game state address? | A11 | Both mods miss the map change; cards and Hot Balance effects carry into the next match |
@@ -104,3 +121,5 @@ Remove `xp_popup_event` afterwards unless C1 shows a clean popup with no XP side
 | S12 | Does Hot Balance's hop replay (`ExternalServerCompleteInteraction`) give the completing spy `VaultComputer` XP? | A12 | If a human placed for a replay draws a card, replays pay; Hot Balance would need to tell Terminal Cards which completions are replays |
 | S13 | Does `ObjectiveCarrier` on the match game state name the carrier's spy, and clear when it's dropped or delivered? **Seen 2026-12-08: it names the carrier (E1).** Clearing on a drop or delivery is still unseen | E1 | Getaway never arms. Find another carrier signal |
 | S14 | Is the `DIXPEvent` for a kill named `Kill`, and does it rise within 3 s of the victim going down? **Open, 2026-12-08:** E4 named the right killer once, but that bot also killed a non-carrier 2.6 s later, which alone explains its Kill XP. A second carrier death (a bot's one-shot) found no Kill XP rise at all | E3 | Every bounty goes unclaimed. Fix the name or widen `BOUNTY_WINDOW` |
+| S15 | Do the game textures and the Otterco font load by path (`LoadAsset`, never `StaticFindObject`) and take their brush and font settings? | F1, F2 | The card draws in flat colours and the default font. Fix the path or the step the log names |
+| S16 | Do `SetRenderOpacity`, `SetRenderTransformAngle` and `SetRenderTranslation` move a widget on this client? | F2 | Without translation the card fades in place (logged once); without opacity it pops in and out |

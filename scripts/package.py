@@ -1,9 +1,12 @@
-"""Build the Briefcase package: dist/TerminalCards-windows-x64-<version>.zip and dist/catalog.json.
+"""Build the Briefcase server package (dist/TerminalCards-windows-x64-<version>.zip, dist/catalog.json) and
+the HUD client mod (dist/TerminalCardsHUD-windows-x64-<version>.zip).
 
     python scripts/package.py 0.1.0 --repo owner/name
     python scripts/package.py 0.1.0 --repo owner/name --install "%LOCALAPPDATA%/Briefcase/ServerApp/servers/<id>"
+    python scripts/package.py 0.1.0 --repo owner/name --install-hud "<game>/DeceiveInc/Binaries/Win64"
 
---install extracts the package into a stopped server's folder and enables it, as Briefcase does.
+--install extracts the server package into a stopped server's folder and enables it, as Briefcase does.
+--install-hud extracts the HUD into a Briefcase client's Win64 folder; its enabled.txt turns it on.
 """
 
 import argparse
@@ -13,7 +16,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MOD_ID = "terminalcards"
+MOD_ID, HUD_ID = "terminalcards", "terminalcardshud"
 
 
 def build(version: str, repo: str, out: Path) -> Path:
@@ -52,6 +55,18 @@ def build(version: str, repo: str, out: Path) -> Path:
     return archive
 
 
+def build_hud(version: str, out: Path) -> Path:
+    out.mkdir(exist_ok=True)
+    archive = out / f"TerminalCardsHUD-windows-x64-{version}.zip"
+    files = {f"Scripts/{path.name}": path for path in (ROOT / f"mod/ue4ss/Mods/{HUD_ID}").glob("Scripts/*.lua")}
+    files["Scripts/json.lua"] = ROOT / f"mod/ue4ss/Mods/{MOD_ID}/Scripts/json.lua"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as package:
+        for name, path in sorted(files.items()):
+            package.write(path, f"ue4ss/Mods/{HUD_ID}/{name}")
+        package.writestr(f"ue4ss/Mods/{HUD_ID}/enabled.txt", "")
+    return archive
+
+
 def install(archive: Path, server: Path) -> None:
     with zipfile.ZipFile(archive) as package:
         package.extractall(server)
@@ -66,9 +81,15 @@ if __name__ == "__main__":
     parser.add_argument("--repo", required=True, help="GitHub owner/name the release is published to")
     parser.add_argument("--out", type=Path, default=ROOT / "dist")
     parser.add_argument("--install", type=Path, help="server folder (the one holding ue4ss) to install into")
+    parser.add_argument("--install-hud", type=Path, help="Briefcase client Win64 folder to install the HUD into")
     options = parser.parse_args()
-    archive = build(options.version, options.repo, options.out)
+    archive, hud = build(options.version, options.repo, options.out), build_hud(options.version, options.out)
     print(archive)
+    print(hud)
     if options.install:
         install(archive, options.install)
         print(f"installed into {options.install}")
+    if options.install_hud:
+        with zipfile.ZipFile(hud) as package:
+            package.extractall(options.install_hud)
+        print(f"HUD installed into {options.install_hud}")

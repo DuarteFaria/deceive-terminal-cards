@@ -1,6 +1,6 @@
 -- A stand-in for UE4SS and the game objects Hot Balance and Terminal Cards touch, so both mods run
 -- unchanged against one match. Time is fake: fake.run(seconds) drives every LoopAsync.
-local fake = { clock = 0, loops = {}, logs = {}, objects = {}, popups = {} }
+local fake = { clock = 0, loops = {}, logs = {}, objects = {}, popups = {}, messages = {} }
 local next_address, next_spy = 0x1000, 0
 
 local Object = {}
@@ -72,6 +72,11 @@ end
 function Object:Client_ReceivedXPEvent(event, amount) fake.popups[#fake.popups + 1] = { event = event, amount = amount } end
 function Object:GetVaultTerminalUnlockedCount() return self._terminals end
 
+-- PlayerController
+function Object:ClientMessage(text, kind, lifetime)
+    fake.messages[#fake.messages + 1] = { to = self._address, text = text, kind = kind, lifetime = lifetime }
+end
+
 local ENUMS = {
     DIXPEvent = { Kill = 2, EnterVault = 18, VaultComputer = 22, LimitedEvent1 = 39 },
     EGameplayResourcesType = {
@@ -115,6 +120,7 @@ end
 
 function FindFirstOf(name) return (FindAllOf(name) or { INVALID })[1] end
 
+function FName(name) return name end
 PropertyTypes = {}
 function RegisterCustomProperty() end
 function RegisterHook() end
