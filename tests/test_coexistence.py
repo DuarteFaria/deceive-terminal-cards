@@ -91,6 +91,14 @@ class CoexistenceTest(unittest.TestCase):
         card = match.state()["players"][0]["cards"][0]
         self.assertEqual((card["id"], card["level"], card["effects"]), ("vitality", 2, {"max_health": 1.2}))
 
+    def test_two_levels_of_a_boost_dealt_in_one_tick_are_sent_in_draw_order(self):
+        match = Match(self, {"adrenaline"})
+        match.fake.hack(match.alice)
+        match.fake.hack(match.alice)
+        match.run(2)
+        sent = [json.loads(line) for line in match.commands.read_text().splitlines()]
+        self.assertEqual([c["args"]["duration"] for c in sent if c["cmd"] == "effect" and c["args"]["stat"] == "cooldown"], [20, 30])
+
     def test_a_card_survives_hot_balance_clear_and_reload(self):
         for clear in ({"all": True}, {"id": "tc-p1111-overclock-cooldown"}):
             with self.subTest(clear=clear):

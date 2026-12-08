@@ -41,10 +41,10 @@ def deck(text: str) -> str:
     lua = lua54.LuaRuntime()
     json, cards = lua.execute((SCRIPTS / "json.lua").read_text()), lua.execute((SCRIPTS / "cards.lua").read_text())
     config = cards.configure(json.decode(text))
-    chances, total, lines = odds(config, cards), sum(config.tiers.values()), []
+    chances, lines = odds(config, cards), []
     for tier in cards.TIERS.values():
         ids = [id for id in config.order.values() if config.pool[id].tier == tier]
-        lines.append(f"{tier.upper()}: {config.tiers[tier] / total:.0%} of draws")
+        lines.append(f"{tier.upper()}: {sum(chances.get(id, 0) for id in ids):.0%} of draws")
         if not ids:
             lines.append("  no cards")
         for id in ids:

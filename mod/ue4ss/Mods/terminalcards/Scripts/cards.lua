@@ -86,9 +86,11 @@ local function check(id, card)
     end
     if type(card.name) ~= "string" then error("card " .. id .. " needs a name", 0) end
     if not cards.DEFAULTS.tiers[card.tier] then error("card " .. id .. ": tier must be one of " .. table.concat(cards.TIERS, ", "), 0) end
-    local does = false
-    for _, kind in ipairs(KINDS) do does = does or card[kind] ~= nil end
-    if not does then error("card " .. id .. " needs one of " .. table.concat(KINDS, ", "), 0) end
+    local kinds = 0
+    for _, kind in ipairs(KINDS) do if card[kind] then kinds = kinds + 1 end end
+    if kinds == 0 then error("card " .. id .. " needs one of " .. table.concat(KINDS, ", "), 0) end
+    -- cards.payout pays an armed card only when it fires.
+    if card.armed and kinds > 1 then error("card " .. id .. ": an armed card can't do anything else", 0) end
     if card.weight ~= nil and not (finite(card.weight) and card.weight >= 0) then error("card " .. id .. ": weight must be 0 or more", 0) end
     for _, group in ipairs({ "stats", "boost" }) do
         if card[group] then
@@ -104,7 +106,8 @@ local function check(id, card)
             end
         end
     end
-    if card.boost then out.seconds = levels(id .. ".seconds", card.seconds) end
+    if card.boost then out.seconds = levels(id .. ".seconds", card.seconds)
+    elseif card.seconds ~= nil then error(id .. ".seconds only goes with boost", 0) end
     if card.heal then out.heal = levels(id .. ".heal", card.heal, false, true) end
     if card.hurt then out.hurt = levels(id .. ".hurt", card.hurt) end
     if card.give then

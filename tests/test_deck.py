@@ -18,6 +18,8 @@ class DeckTest(unittest.TestCase):
         # An empty tier's draws roll down: with no civilians, staff gets its own odds plus theirs.
         no_civilians = deck.deck('{"pool": {"intel_dump": false, "vitality": false, "extended_mag": false, "second_wind": false}}')
         self.assertIn("Overclock (overclock): 24.0% per draw", no_civilians)
+        self.assertIn("CIVILIAN: 0% of draws", no_civilians)
+        self.assertIn("STAFF: 72% of draws", no_civilians)
         with self.assertRaisesRegex(lua54.LuaError, "unknown setting tier"):
             deck.deck('{"tier": {"vip": 0}}')
 

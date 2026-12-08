@@ -51,7 +51,10 @@ class CardsTest(unittest.TestCase):
                               ({"bots_get_cards": "yes"}, "must be a boolean"),
                               ({"tier": {"vip": 0}}, "unknown setting tier"),
                               ({"tiers": {"civilian": 0, "staff": 0, "guard": 0, "elite": 0, "vip": 0}}, "at least one"),
-                              ({"pool": {"vitality": {"stat": {"max_health": 2}}}}, "unknown field stat")):
+                              ({"pool": {"vitality": {"stat": {"max_health": 2}}}}, "unknown field stat"),
+                              ({"pool": {"vitality": {"seconds": 20}}}, "seconds only goes with boost"),
+                              ({"pool": {"pep": {"name": "Pep", "tier": "staff", "shuffle": False}}}, "needs one of"),
+                              ({"pool": {"body_double": {"give": {"Intel": 2}}}}, "armed card can't do anything else")):
             with self.subTest(message=message), self.assertRaisesRegex(Exception, message):
                 self.configure(**user)
 
@@ -68,7 +71,8 @@ class CardsTest(unittest.TestCase):
         self.assertEqual(self.draw(self.player(body_double=1), 0.9, 0.24), ("last_stand", 1))
         self.assertEqual(self.draw(self.player(body_double=2), 0.9, 0.0), ("last_stand", 1))       # 2 charges at most
         self.assertEqual(self.draw(self.player(intel_dump=3), 0.0, 0.35), ("intel_dump", 3))       # instant cards repeat III
-        self.assertEqual(self.draw(self.player(vitality=3), 0.0, 0.999), ("second_wind", 1))       # stat cards stop at III
+        roomy = self.configure(stat_level_cap=9)
+        self.assertEqual(self.draw(self.player(vitality=3), 0.0, 0.999, config=roomy), ("second_wind", 1))  # stat cards stop at III
         capped = self.player(overclock=2, extended_mag=1)
         self.assertEqual(self.draw(capped, 0.0, 0.0), ("intel_dump", 1))                           # no stat cards past the cap
         self.assertEqual(self.draw(capped, 0.8, 0.999), ("power_surge", 1))                        # Juggernaut is a stat card too

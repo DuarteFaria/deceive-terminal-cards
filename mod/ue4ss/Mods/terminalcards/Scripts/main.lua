@@ -148,6 +148,7 @@ local requests = {} -- rid -> the entry waiting for its reply
 local function send(entry, cmd, args)
     next_rid = next_rid + 1
     local rid = "tc-" .. session .. "-" .. next_rid
+    if entry.rid then requests[entry.rid] = nil end -- a late reply to the last try must not settle this one
     write(COMMANDS, json.encode({ rid = rid, cmd = cmd, args = args }) .. "\n", "ab")
     entry.rid, entry.outcome, entry.at = rid, nil, os.time()
     requests[rid] = entry
@@ -251,7 +252,6 @@ local function sync_effects(wanted)
     end
 end
 
--- Adds one Data/events.jsonl line to lines.
 local function note(lines, fields)
     match.events = match.events + 1
     fields.match, fields.seq, fields.at, fields.map = match.id, match.events, os.time(), match.map
@@ -296,24 +296,26 @@ local function pay(states, now)
         if not grant.done then waiting[#waiting + 1] = grant end
     end
     grants = waiting
-    local function finish(index, result)
-        local entry, player = actions[index], match.players[actions[index].key]
+    local function finish(entry, result)
+        local player = match.players[entry.key]
         if result ~= "applied" then log("gave up on " .. entry.part .. " from " .. player.name .. "'s " .. entry.card .. " (" .. result .. ")") end
         note(lines, { kind = "payout", player = entry.key, name = player.name, card = entry.card, level = entry.level, cmd = entry.cmd,
                       target = not entry.self and (entry.args.player or "all") or nil,
                       resource = entry.args.resource or entry.part, amount = entry.args.amount, outcome = result })
-        table.remove(actions, index)
+        return true
     end
-    for index = #actions, 1, -1 do
-        local entry, player = actions[index], match.players[actions[index].key]
+    -- In draw order: two levels of a boost share an effect id, so the later level must be sent last.
+    local open = {}
+    for _, entry in ipairs(actions) do
+        local player, done = match.players[entry.key], false
         local refused = entry.outcome == "refused" and waited(entry)
         if entry.rid and not entry.outcome and os.time() - entry.at >= REPLY_SECONDS then entry.outcome = "unknown" end
         if entry.outcome == "applied" or entry.outcome == "unknown" or (entry.outcome and not entry.self)
             or (refused and entry.tries == INSTANT_TRIES) then
-            finish(index, entry.outcome)
+            done = finish(entry, entry.outcome)
         elseif entry.rid and not entry.outcome then -- waiting for Hot Balance
         elseif not player.active then
-            finish(index, "ended")
+            done = finish(entry, "ended")
         elseif not entry.self then
             entry.tries = 1
             send(entry, entry.cmd, entry.args)
@@ -332,7 +334,9 @@ local function pay(states, now)
                 send(entry, entry.cmd, entry.args)
             end
         end
+        if not done then open[#open + 1] = entry end
     end
+    actions = open
     if #lines > 0 then write(EVENTS, table.concat(lines), "ab") end
 end
 
