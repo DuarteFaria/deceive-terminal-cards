@@ -59,32 +59,6 @@ end
 
 local function name_of(object) return object:GetFName():ToString() end
 
--- FindFirstOf and FindAllOf walk every object in the game, 15-40 ms of a 33 ms server frame, so the
--- calls made every tick go through the game instance (it lives as long as the process) instead.
-local statics = StaticFindObject("/Script/Engine.Default__GameplayStatics")
-local NONE = { IsValid = function() return false end }
-local game_instance
-local function game_state()
-    if not (game_instance and game_instance:IsValid()) then game_instance = FindFirstOf("GameInstance") end
-    return statics:GetGameState(game_instance)
-end
-
-local function match_state()
-    local state = game_state()
-    return state:IsValid() and state:IsA(class("/Script/DeceiveInc.DeceiveIncMatchGameState")) and state or NONE
-end
-
-local function each_spy(fn)
-    local state = game_state()
-    if not state:IsValid() then return end
-    local players = state.PlayerArray
-    for i = 1, players:GetArrayNum() do
-        local player = players[i]
-        local spy = player:IsValid() and player.OwnedSpy
-        if spy and spy:IsValid() then fn(spy) end
-    end
-end
-
 local function player_controlled(actor)
     return actor:IsValid() and actor:IsA(class("/Script/Engine.Pawn")) and actor:IsPlayerControlled()
 end
@@ -101,7 +75,7 @@ end
 -- Live spies, with what a request can target them by.
 local function spies()
     local list = {}
-    each_spy(function(spy)
+    each("Spy", function(spy)
         local state = spy.PlayerState
         list[#list + 1] = {
             object = spy,
@@ -188,7 +162,7 @@ local loaded = json.decode(read(ACTIVE) or '{"overrides": []}') -- what the game
 -- Spies read their max health on spawn and revive, so living spies get the new pool directly.
 local function apply_health(pool)
     local revive_class = class("/Script/DeceiveInc.ReviveSpyConditionComponent")
-    each_spy(function(spy)
+    each("Spy", function(spy)
         local health = health_of(spy)
         if not health:IsValid() or health.bIsDead then return end
         local revive = spy:GetComponentByClass(revive_class)
@@ -275,17 +249,12 @@ local function expire_pending()
 end
 
 RegisterHook("/Script/DeceiveInc.DeceiveIncPlayerController:Server_AcknowledgeCommunityBalanceProfile",
-    function(context, applied)
+    function(context)
         local controller = context:get()
         local key = controller:GetAddress()
         local request = pending[key]
         if not request or request.acked then return end
         request.acked = true
-        -- A player whose game failed to apply the profile keeps the weapon stats it still has.
-        if not applied:get() then
-            log(name_of(controller) .. " failed to apply the profile; their weapons keep the old stats")
-            return settle(key)
-        end
         local pawn = controller.Pawn
         if not pawn:IsValid() then return settle(key) end
         -- A refill that reached the player's game before it applied the profile would use the old
@@ -571,6 +540,7 @@ end
 function actions.hurt(spy, _, args)
     local health = health_of(spy.object)
     if health.bIsDead then return false end
+    local statics = StaticFindObject("/Script/Engine.Default__GameplayStatics")
     statics:ApplyDamage(spy.object, math.min(args.amount, health.Health - 1), nil, nil, nil)
     return { health = health.Health }
 end
@@ -605,7 +575,7 @@ function commands.action(args)
     local action = string_arg(args, "action")
     if action == "add_time" then
         local seconds = math.floor(number_arg(args, "seconds", true))
-        game_state():AddTimeToPhase(seconds)
+        FindFirstOf("DeceiveIncGameStateBase"):AddTimeToPhase(seconds)
         return { seconds = seconds }
     end
     local handler = actions[action] or fail("action must be one of heal, hurt, refill, reset_cooldowns, give, swap, add_time")
@@ -725,6 +695,8 @@ local VAULT_LOCKED, VAULT_UNLOCKED = 3, 4
 local pending_hop -- saved by `hop`, waiting for its destination map to load
 local hop -- the saved match being rebuilt on this map
 
+local function match_state() return FindFirstOf("DeceiveIncMatchGameState") end
+
 local function resources_component(spy)
     return spy.object:GetComponentByClass(class("/Script/DeceiveInc.GameplayResourcesComponent"))
 end
@@ -804,7 +776,7 @@ end
 function commands.snapshot() return snapshot() end
 
 function commands.status()
-    local state, match = game_state(), match_state()
+    local state, match = FindFirstOf("DeceiveIncGameStateBase"), match_state()
     return {
         map = state:IsValid() and map_name(state) or nil,
         ruleset = state:IsValid() and state.CurrentRuleset or nil,
@@ -935,7 +907,7 @@ end
 
 -- Real damage, so players' games see it.
 local function take_down(spy, damage)
-    statics:ApplyDamage(spy.object, damage, nil, nil, nil)
+    StaticFindObject("/Script/Engine.Default__GameplayStatics"):ApplyDamage(spy.object, damage, nil, nil, nil)
 end
 
 local function restore_living()
@@ -1161,12 +1133,12 @@ end
 
 -- Effects end with the match. RegisterLoadMapPreHook never fires on this server, so a new game state
 -- marks the map change; the profile written back is reloaded once the new match exists.
-local map_state, restored = nil, false
+local game_state, restored = nil, false
 local function watch_map()
-    local state = game_state()
+    local state = FindFirstOf("DeceiveIncGameStateBase")
     local address = state:IsValid() and state:GetAddress() or nil
-    if address ~= map_state then
-        map_state = address
+    if address ~= game_state then
+        game_state = address
         effects, originals, modifiers, pending, reload_wanted = {}, {}, {}, {}, false
         if base_text then
             write(ACTIVE, base_text)
@@ -1199,10 +1171,7 @@ local function tick()
     if expired_balance then sync_profile() end
     expire_pending()
     if hop then rebuild_hop() end
-    -- Balance effects live in the profile; only player effects and the writes they left need enforcing.
-    local enforcing = next(originals) or next(modifiers)
-    for _, effect in ipairs(effects) do enforcing = enforcing or effect.kind == "effect" end
-    if enforcing then enforce_all() end
+    if #effects > 0 or next(originals) or next(modifiers) then enforce_all() end
 end
 
 LoopAsync(500, function()

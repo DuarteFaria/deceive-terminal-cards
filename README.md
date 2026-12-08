@@ -67,12 +67,12 @@ The default deck is `cards.DEFAULTS` in `Scripts/cards.lua`. A server changes it
 | `bots_get_cards` | `false` | Bots draw cards too |
 | `stat_level_cap` | `3` | Stat card levels a player can hold; past it they draw no more stat cards |
 | `upgrade_weight` | `0.6` | Draw weight of a card the player already holds, relative to a new one |
-| `bounty_tier` | `"guard"` | Whoever takes out the package carrier draws from this tier or rarer. `""` turns bounties off. **Experimental:** kill attribution missed the killer live (LIVE-TEST.md S14), so most bounties go unclaimed for now |
+| `bounty_tier` | `"guard"` | Whoever takes out the package carrier draws from this tier or rarer. `""` turns bounties off. **Experimental:** kill attribution often misses the killer, so most bounties go unclaimed for now |
 | `xp_popup_event` | `""` | Spike: a `DIXPEvent` name sent to the player's screen on each card, as an XP popup: `Powerup_Civilian` shows "Field Upgrades +level". The cue for players without the HUD. `""` is off |
 | `tiers.<tier>` | `civilian` 45, `staff` 27, `guard` 16, `elite` 9, `vip` 3 | Relative odds of each tier |
 | `pool.<card>` | see DECK.md | `false` removes a card. An object replaces that card's fields: `name`, `tier`, `weight` within the tier (0 = never drawn; the damage cards start at 0), and what it does: `stats`, `boost` with `seconds`, `heal`, `hurt`, `give`, `run`, `shuffle`, `armed`, `target`. A value is one number, or one per level; `cards.lua` documents each |
 
-Damage values (`damage_dealt`, `damage_taken`) can only go up, so every level must be ≥ 1. `give` amounts must be whole numbers. Unknown keys are refused, so a typo isn't silently ignored, and at least one tier needs a weight above 0.
+Damage values (`damage_dealt`, `damage_taken`) can only go up, so every level must be ≥ 1. `give` amounts must be whole numbers. `seconds` goes only with `boost`, and an `armed` card does nothing else. Unknown keys are refused, so a typo isn't silently ignored, and at least one tier needs a weight above 0.
 
 ### Changing the cards
 
@@ -110,4 +110,3 @@ cl /nologo /LD /O2 native\stub.c /Fe:mod\ue4ss\Mods\terminalcards\dlls\main.dll 
 ```
 
 - Pushing a `v*` tag runs the tests, builds the DLL and publishes the release.
-- [LIVE-TEST.md](LIVE-TEST.md) is the in-match test plan and lists the open spikes.
